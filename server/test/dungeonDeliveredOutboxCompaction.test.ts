@@ -28,7 +28,7 @@ function fixture() {
       xp: 1, gold: 1, lootIds: [], report: { result: 'win' }, resultText: 'Victory',
     } },
     playerSnapshots: { p1: { id: 'p1', health: 99 } },
-    outboxEvents: [event, { ...event, eventId: 'dungeon:run_1:p1:other', payload: { ...event.payload, eventId: 'dungeon:run_1:p1:other' } }],
+    outboxEvents: [event],
   });
   const terminal = { ...finishDungeonRun(active, 'win', 20), preparedEncounter: prepared };
   const runs = validateDungeonRunStore({ run_1: terminal });
@@ -40,7 +40,17 @@ test('removes only delivered events with an exact immutable mirror in a terminal
   const f = fixture();
   const pending = { ...f.event, status: 'pending' as const, createdAt: 12 };
   const unmatched = { ...f.event, eventId: 'dungeon:run_1:p1:unmatched', status: 'delivered' as const, createdAt: 12, deliveredAt: 13 };
-  const mismatch = { ...f.delivered, payload: { ...f.delivered.payload, text: 'Different payload' } };
+  const mismatch = { ...f.delivered, eventId: 'dungeon:run_1:p1:mismatch', payload: { ...f.delivered.payload, eventId: 'dungeon:run_1:p1:mismatch', text: 'Different payload' } };
+  const runsWithMismatchMirror = {
+    ...f.runs,
+    run_1: {
+      ...f.runs.run_1,
+      preparedEncounter: {
+        ...f.runs.run_1.preparedEncounter,
+        outboxEvents: [f.event, { ...f.event, eventId: mismatch.eventId, payload: { ...f.event.payload, eventId: mismatch.eventId, text: 'Original payload' } }],
+      },
+    },
+  };
   const result = compactMirroredDeliveredDungeonResultEvents({
     outbox: {
       [f.event.eventId]: f.delivered,
@@ -48,7 +58,7 @@ test('removes only delivered events with an exact immutable mirror in a terminal
       [unmatched.eventId]: unmatched,
       [mismatch.eventId]: mismatch,
     },
-    runs: f.runs,
+    runs: runsWithMismatchMirror,
   });
   assert.deepEqual(result.removedEventIds, [f.event.eventId]);
   assert.deepEqual(Object.keys(result.outbox).sort(), [pending.eventId, unmatched.eventId, mismatch.eventId].sort());
