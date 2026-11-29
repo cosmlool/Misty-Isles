@@ -267,3 +267,12 @@ CI — окончательная проверка изменения. Пуст�
 - Graceful shutdown order: stop periodic autosave in `onBeforeShutdown`; persist registered online players in `onShutdown` after shared-state recovery; propagate persistence errors; retain the data-directory lock until actual process exit. `gracefulShutdownRuntime.test.ts` verifies authenticated loopback shutdown, online-player persistence, lock release, and exclusive data-directory ownership.
 - No demonstrated runtime defect. Missing combined coverage: shutdown/restart with an active durable dungeon record and a participant snapshot that must remain in sync. Add that integration regression before considering this boundary fully closed.
 - No combat/reward/RNG/loot/balance/protocol changes.
+
+
+## 2026-11-29 — Active dungeon graceful-shutdown recovery test merged
+
+- PR #53 journal checkpoint passed Quality Gate run `46268976632` on exact HEAD `25ba74d6929c2e836d6bb96cdad71443d0735bdb`; squash merge `6dda978be62a922ea0e3f0d2844f852a949806f3`.
+- PR #54 passed Server checks `46269049706` and Quality Gate `46269049737` on exact HEAD `169833d4ee3e3f03cd7dcca3b3ea4c2716770ebc`; squash merge `55fa380e989e280a1434d52a770229d0211dcc56`.
+- Added integration coverage for active durable dungeon run across authenticated graceful shutdown and server restart. Assertions cover unchanged participant HP, unchanged paid-entry count, active durable run retained at the same round index, and successful recovery delivery after reconnect.
+- Runtime code unchanged. No combat/reward/RNG/loot/balance/protocol changes.
+- Next audit focus: shared-WAL target manifest and snapshot validation, journal version/shape fail-closed behavior, recovery order/idempotency, and target coverage for dungeonRuns/outbox.

@@ -3866,3 +3866,12 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - Cross-boundary limitation: the graceful-shutdown integration test does not currently combine shutdown with a still-active durable dungeon run. Source ordering and existing synchronous dungeon lifecycle/recovery tests show no reproducible overwrite defect: dungeon commits and their online snapshot synchronization complete synchronously, while active-run state remains in `dungeon_runs.json`. This is a coverage gap, not evidence of a current defect.
 - No runtime code, combat formulas, RNG, rewards, loot, balance, or client protocol changed.
 - Next: add focused integration coverage for graceful shutdown/restart while a durable dungeon run remains active, asserting that player snapshots and the active run stay consistent and the run resumes without duplicate entry charges. Then continue the remaining shared-WAL recovery-boundary audit.
+
+
+## 2026-11-29 — PR #53 and PR #54 merged; active-run shutdown/restart coverage added
+
+- PR #53 (four journals only) passed Quality Gate on exact HEAD `25ba74d6929c2e836d6bb96cdad71443d0735bdb`, run `46268976632`, and was squash-merged as `6dda978be62a922ea0e3f0d2844f852a949806f3`.
+- PR #54 (test-only) passed Server checks `46269049706` and Quality Gate `46269049737` on exact HEAD `169833d4ee3e3f03cd7dcca3b3ea4c2716770ebc`; both succeeded. Squash merge: `55fa380e989e280a1434d52a770229d0211dcc56`.
+- PR #54 adds a real server integration test that starts with an active durable dungeon run and its player snapshot, joins the player, requests authenticated graceful shutdown, verifies the active run and HP/entry count remain unchanged on disk, restarts against the same data directory, and verifies reconnect receives the same active-run recovery state without charging the entry again.
+- The combined active-dungeon + graceful-shutdown + restart coverage gap is now closed. This was test-only; no runtime behavior, combat formulas, RNG, rewards, loot, balance, or client protocol changed.
+- Next: continue the shared-WAL durability audit, concentrating on the consistency contract between the WAL journal and every registered target (including dungeon runs and result outbox), malformed/unsupported journal handling, and recovery idempotency at each target boundary. Inspect current source/tests first and add coverage only for a real uncovered boundary or a reproducible defect.
