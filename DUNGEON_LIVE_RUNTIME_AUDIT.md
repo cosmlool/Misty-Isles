@@ -204,3 +204,8 @@ Next: after the user confirms CI for this HEAD, review the strict runtime result
 - Безопасный порядок интеграции: (1) вынести полную encounter calculation в detached preparation без изменения legacy formulas/RNG order; (2) зафиксировать immutable prepared encounter; (3) атомарно сохранить entry attempt/counters + active run + player snapshots; (4) добавить authenticated resume/advance и round commit; (5) terminal-only finalization для rewards/outbox; (6) удалить one-shot runtime вместо параллельного fallback.
 - Не выполнять прямое start commit перед существующим side-effecting handler: это создаёт окно двойного списания/несогласованного run.
 - Этот этап — source audit и журналирование; production code не менялся. Ассистент не запускал тесты/CI.
+
+
+## 2026-11-29 — правило main integration
+
+Пользователь разрешил интеграцию в `main` сразу после успешного прохождения предусмотренных проверок/CI на точном HEAD. Перед merge обязательно проверить обязательные workflow, точный SHA, base и конфликты; после merge проверить merge commit и main. При неуспешном/неполном CI или изменении HEAD не интегрировать. Work mode запрещён; работа ведётся в обычном чате.
