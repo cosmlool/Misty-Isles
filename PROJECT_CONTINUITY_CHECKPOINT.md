@@ -3770,3 +3770,13 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - Important temporary exposure: every authenticated player on any deployment running this code can use all admin actions, including `resetCharacter`, on their own character. Do not expose a public multi-player server while this mode remains enabled. Restore an explicit server-side allowlist before inviting other players.
 - PR #42 documentation checkpoint was merged after successful push and pull-request Quality Gate runs on exact HEAD `489554d0dac2cbf594e05f2130706e10d8fa0539`; merge commit `d397c2e534e3e72a16ef8685c41c4ff574449568`.
 - Admin-access change is on branch `feat/temporary-public-admin-access`; code and regression test are committed. Awaiting user CI on the PR's exact HEAD before integration.
+
+
+## 2026-11-29 — Admin panel CI failure correction
+
+- CI on PR #43 HEAD `4386373b1408194ab284669d66a7561b18bc2ba9` failed in both required workflows because of one shared server-test failure; all other server tests (546/547), client build, browser smoke tests, and data/docs quality checks passed.
+- Failing test: `server/test/guestActionsRuntime.test.ts`, scenario “guest gameplay actions cannot consume rewards or alter character state before character creation”.
+- The test still expected the old allowlist denial text (`Нет прав для выполнения этой команды.`) for an uncreated guest. Temporary public admin mode intentionally removed that allowlist gate, and the authenticated admin handler now reaches the existing `requireCharacter()` guard first, correctly returning `Сначала создай персонажа.`.
+- Corrected only the stale test expectation. The guest remains unable to execute admin commands or mutate character state before character creation; authenticated players with created characters retain the temporary self-only admin access.
+- No production code, admin command behavior, character data, gameplay formulas, or balance changed in this correction.
+- Fix commit: `f6d30e89006c9b00f4b91bab60b4a3286e73d5c9`. CI must be rerun by the user on the updated exact PR HEAD; do not merge until both required workflows pass.
