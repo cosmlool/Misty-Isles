@@ -706,21 +706,27 @@ class GameRoom extends Room<RoomState> {
     const groupId=PLAYER_GROUP.get(this.playerId);
     const group=groupId?HUNT_GROUPS.get(groupId):undefined;
     const affectedPlayers=(group?.members||[this.playerId]).map(id=>ONLINE_PLAYERS.get(id)).filter((player):player is Player=>!!player);
-    const hasActiveGroupAction=Boolean(group)&&affectedPlayers.some(player=>['searching','moving'].includes(String(readObject(player.quests).expedition?.state||'')));
-    for(const player of affectedPlayers){
-      const quests=readObject(player.quests);
-      if(!quests.expedition)continue;
-      const expedition=quests.expedition;
-      if(hasActiveGroupAction){
-        expedition.state='idle';
-        expedition.endsAt=0;
-        delete expedition.targetZoneId;
+    const hasActiveDungeonRun=Boolean(findActiveDungeonRunForParticipant(Object.fromEntries(ACTIVE_DUNGEON_RUNS),this.playerId));
+    if(!hasActiveDungeonRun){
+      const hasActiveGroupAction=Boolean(group)&&affectedPlayers.some(player=>['searching','moving'].includes(String(readObject(player.quests).expedition?.state||'')));
+      for(const player of affectedPlayers){
+        const quests=readObject(player.quests);
+        if(!quests.expedition)continue;
+        const expedition=quests.expedition;
+        if(hasActiveGroupAction){
+          expedition.state='idle';
+          expedition.endsAt=0;
+          delete expedition.targetZoneId;
+        }
+        expedition.groupId=player.id===this.playerId?'':(group?.id||'');
+        quests.expedition=expedition;
+        player.quests=JSON.stringify(quests);
       }
-      expedition.groupId=player.id===this.playerId?'':(group?.id||'');
-      quests.expedition=expedition;
-      player.quests=JSON.stringify(quests);
+      this.state.player.lastSeenAt=Date.now();
     }
-    this.state.player.lastSeenAt=Date.now();
+    // A prepared dungeon snapshot owns participant rewards until terminal WAL
+    // finalization. Do not write disconnect-time quest metadata over that frozen
+    // snapshot; the active-run lock will keep the participant idle until resume.
     persistPlayers(affectedPlayers.length?affectedPlayers:[this.state.player]);
     ONLINE_PLAYERS.delete(this.playerId);
     ONLINE_CLIENTS.delete(this.playerId);
