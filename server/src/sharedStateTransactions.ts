@@ -102,7 +102,20 @@ export function createSharedStateTransactionStore(options: Options) {
     }
   }
 
-  function validateFiles(files: unknown): asserts files is SharedStateSnapshot {
+  const ARRAY_TARGET_KEYS = new Set<SharedStateKey>([
+  'auction', 'auctionHistory', 'wars', 'territories', 'huntGroups',
+  'accounts', 'sessions', 'guestCredentials',
+]);
+
+function validateTargetShape(key: SharedStateKey, value: unknown) {
+  if (ARRAY_TARGET_KEYS.has(key)) {
+    if (!Array.isArray(value)) throw new Error(`Shared-state target "${key}" must be a JSON array.`);
+    return;
+  }
+  if (!isRecord(value)) throw new Error(`Shared-state target "${key}" must be a JSON object.`);
+}
+
+function validateFiles(files: unknown): asserts files is SharedStateSnapshot {
     if (!isRecord(files) || Object.keys(files).length === 0) {
       throw new Error('Shared-state transaction snapshot must contain at least one target file.');
     }
@@ -110,6 +123,7 @@ export function createSharedStateTransactionStore(options: Options) {
       if (!(SHARED_STATE_KEYS as readonly string[]).includes(rawKey) || !configuredFiles.has(rawKey as SharedStateKey)) {
         throw new Error(`Shared-state transaction contains an unconfigured target: ${rawKey}.`);
       }
+      validateTargetShape(rawKey as SharedStateKey, value);
       try {
         if (JSON.stringify(value) === undefined) throw new Error('undefined');
       } catch (error) {
