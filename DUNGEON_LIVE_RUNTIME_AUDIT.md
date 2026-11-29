@@ -259,3 +259,20 @@ The lifecycle resume regression exposed an invalid validation assumption: the cu
 - GitHub comparison confirmed `main` was identical to merge commit `fb0df8c3e3ca24c36abf477415f6787e0af9dbba` (0 ahead / 0 behind) immediately after merge.
 - Integrated resumable live dungeon lifecycle and the CI correction for immutable encounter resume validation, plus all tests and journal updates from PR #41. No combat formulas, RNG order, loot, rewards, balance, or client protocol were intentionally changed.
 - Next: continue the dungeon durability audit from the documented checkpoint, especially crash/recovery regression coverage around entry and terminal boundaries, group disconnect/autosave, and the intermediate HP/lifesteal plan versus frozen terminal HP. Preserve existing formulas; change only when a reproducible defect is established.
+
+
+## 2026-11-29 — active dungeon HP versus passive regeneration audit
+
+- Resumed the documented dungeon durability audit after PR #41: entry/terminal WAL boundaries, group disconnect/autosave, and intermediate HP versus frozen terminal HP. Existing entry, round, and finalization tests already cover journal and target-write crash boundaries; no duplicate matrix was added.
+- Found a concrete consistency defect: passive health regeneration ran every second for every room, on join, on leave, on dispose, and during global autosave without checking active durable dungeon membership. A participant in a recovered active run could therefore have `players.json` HP increased while `dungeon_runs.json` retained the authoritative lower HP. Disconnect also called regeneration before checking the active-run guard.
+- Added `canApplyPassiveHealthRegeneration()` to the dungeon recovery policy and applied it to all passive-regeneration entry points. Active-run participant HP is now owned by the durable run until terminal settlement; players outside active runs and players in terminal runs continue normal regeneration.
+- Added regression coverage for active leader/member, unrelated player, and terminal-run player policy. No combat formulas, lifesteal, damage schedule, rewards, RNG, loot, or client protocol changed.
+- Source review only; assistant did not run tests or CI. The user reported CI did not pass, but GitHub's latest main Quality Gate run `46261192750` on `023b03cdc112b8bc02276d0c03d56f6cdc40c3c5` is green. The most recent failed runs in the inspected history belong to the already-corrected PR #43 HEAD `4386373b1408194ab284669d66a7561b18bc2ba9`; its corrected PR HEAD later passed both required workflows. New fix branch awaits user CI.
+- Branch: `fix/dungeon-passive-regen-lock-2026-11-29`. Do not merge until both required workflows pass on its exact HEAD.
+- Next: verify CI, then continue with real group disconnect/autosave runtime coverage and compare intermediate round HP with frozen final HP under lifesteal/buffer cases. Preserve current formulas unless a test proves a defect.
+
+
+### PR #45 checkpoint — 2026-11-29
+
+- Opened PR #45 against `main` for the active-dungeon passive-regeneration guard. Initial PR HEAD: `a61fb51eff504b7339c57280e1f56348a4654ec6`.
+- The PR is not merged. Required CI is pending/has not been confirmed green; do not merge until both required workflows pass on the final exact HEAD.

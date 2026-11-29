@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDungeonRoundPlan, createDungeonRunRecord, resolveNextDungeonRunRound, validateDungeonRunStore, type DungeonRunStore } from '../src/dungeonRunState.js';
-import { assertNoOverlappingActiveDungeonRuns, createDungeonRunRecoveryView, findActiveDungeonRunForParticipant, findActiveDungeonRunForParticipants } from '../src/dungeonRunRecovery.js';
+import { assertNoOverlappingActiveDungeonRuns, canApplyPassiveHealthRegeneration, createDungeonRunRecoveryView, findActiveDungeonRunForParticipant, findActiveDungeonRunForParticipants } from '../src/dungeonRunRecovery.js';
 
 function activeRun(runId='run-1', participantIds=['p1','p2']) {
   return createDungeonRunRecord({ runId, requestId:'request_'+runId, dungeonId:'dungeon-20', groupId:'group-1', leaderId:participantIds[0], participants:participantIds.map(playerId=>({playerId,health:80,maxHealth:100})), bossId:'boss-1', bossHealth:500, seed:'seed-1', now:100 });
@@ -78,4 +78,15 @@ test('startup accepts disjoint active runs and ignores terminal history',()=>{
   assert.doesNotThrow(()=>assertNoOverlappingActiveDungeonRuns({
     [first.runId]:first,[second.runId]:second,[completed.runId]:completed
   }));
+});
+
+
+test('passive health regeneration is blocked while a player belongs to an active dungeon run',()=>{
+  const active=activeRun('regen-active',['p1','p2']);
+  const terminalBase=activeRun('regen-terminal',['p3']);
+  const terminal={...terminalBase,status:'completed' as const,terminalResult:{outcome:'win' as const,committedAt:200,requestId:terminalBase.requestId}};
+  assert.equal(canApplyPassiveHealthRegeneration({[active.runId]:active},'p1'),false);
+  assert.equal(canApplyPassiveHealthRegeneration({[active.runId]:active},'p2'),false);
+  assert.equal(canApplyPassiveHealthRegeneration({[active.runId]:active},'outside'),true);
+  assert.equal(canApplyPassiveHealthRegeneration({[terminal.runId]:terminal},'p3'),true);
 });

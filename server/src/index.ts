@@ -30,7 +30,7 @@ import { createSharedStateTransactionStore } from './sharedStateTransactions.js'
 import { createSharedStateRuntime } from './sharedStateRuntime.js';
 import { createDungeonRunRecord, validateDungeonRunStore, type DungeonRunRecord, type DungeonRunStore } from './dungeonRunState.js';
 import { resolveLegacyDungeonRequestReplay } from './dungeonLegacyRequestReplay.js';
-import { assertNoOverlappingActiveDungeonRuns, createDungeonRunRecoveryView, findActiveDungeonRunForParticipant, findActiveDungeonRunForParticipants } from './dungeonRunRecovery.js';
+import { assertNoOverlappingActiveDungeonRuns, canApplyPassiveHealthRegeneration, createDungeonRunRecoveryView, findActiveDungeonRunForParticipant, findActiveDungeonRunForParticipants } from './dungeonRunRecovery.js';
 import { markDungeonResultEventDelivered, type DungeonResultOutbox } from './dungeonRunFinalizationRuntime.js';
 import { dispatchPendingDungeonResultEvents } from './dungeonResultOutboxDelivery.js';
 import { calculateDungeonCombatPlan } from './dungeonCombatMath.js';
@@ -664,7 +664,7 @@ class RoomState extends Schema { @type(Player) player = new Player(); }
 class GameRoom extends Room<RoomState> {
   private playerId = '';
   private sessionToken = '';
-  onCreate() { (this as any).maxClients = 1; this.setState(new RoomState()); this.registerHandlers(); this.clock.setInterval(() => applyHealthRegeneration(this.state.player), 1000); }
+  onCreate() { (this as any).maxClients = 1; this.setState(new RoomState()); this.registerHandlers(); this.clock.setInterval(() => { if (canApplyPassiveHealthRegeneration(Object.fromEntries(ACTIVE_DUNGEON_RUNS), this.playerId)) applyHealthRegeneration(this.state.player); }, 1000); }
   onJoin(client: Client, options?: any) {
     const requestedPlayerId=safeId(options?.playerId);const session=verifySession(String(options?.sessionToken||''));
     if(!session||session.playerId!==requestedPlayerId) throw new Error('Требуется войти в аккаунт.');
@@ -680,7 +680,7 @@ class GameRoom extends Room<RoomState> {
     this.sessionToken = String(options?.sessionToken||'');
     if (saved) { applySaved(this.state.player, saved); this.state.player.id = this.playerId; }
     else { this.state.player.id = this.playerId; this.state.player.name = 'Путник'; }
-    const player=this.state.player; normalizePlayerProfessionData(player); normalizePlayerCityData(player); applyHealthRegeneration(player); const regenState=readObject(player.quests); if(!regenState.hpRegenAt){regenState.hpRegenAt=Date.now();player.quests=JSON.stringify(regenState);} const now=Date.now(); if(player.lastSeenAt>0 && now-player.lastSeenAt>=3*24*60*60*1000) player.returnBonusAvailable=1; player.lastSeenAt=now;
+    const player=this.state.player; normalizePlayerProfessionData(player); normalizePlayerCityData(player); if (canApplyPassiveHealthRegeneration(Object.fromEntries(ACTIVE_DUNGEON_RUNS), this.playerId)) applyHealthRegeneration(player); const regenState=readObject(player.quests); if(!regenState.hpRegenAt){regenState.hpRegenAt=Date.now();player.quests=JSON.stringify(regenState);} const now=Date.now(); if(player.lastSeenAt>0 && now-player.lastSeenAt>=3*24*60*60*1000) player.returnBonusAvailable=1; player.lastSeenAt=now;
     ONLINE_PLAYERS.set(this.playerId, this.state.player);
     ONLINE_CLIENTS.set(this.playerId, client);
     ONLINE_SESSION_HASHES.set(this.playerId, tokenDigest(this.sessionToken));
@@ -699,7 +699,7 @@ class GameRoom extends Room<RoomState> {
   onLeave(client: Client) {
     if (!isCurrentRoomSession({player:ONLINE_PLAYERS.get(this.playerId),client:ONLINE_CLIENTS.get(this.playerId),sessionHash:ONLINE_SESSION_HASHES.get(this.playerId)}, {player:this.state.player,client,sessionHash:tokenDigest(this.sessionToken)})) return;
     recoverPlayerStateBeforeMutation();
-    applyHealthRegeneration(this.state.player);
+    if (canApplyPassiveHealthRegeneration(Object.fromEntries(ACTIVE_DUNGEON_RUNS), this.playerId)) applyHealthRegeneration(this.state.player);
     const groupId=PLAYER_GROUP.get(this.playerId);
     const group=groupId?HUNT_GROUPS.get(groupId):undefined;
     const affectedPlayers=(group?.members||[this.playerId]).map(id=>ONLINE_PLAYERS.get(id)).filter((player):player is Player=>!!player);
@@ -740,7 +740,7 @@ class GameRoom extends Room<RoomState> {
       }
     }
   }
-  onDispose() { recoverPlayerStateBeforeMutation(); applyHealthRegeneration(this.state.player); this.save(); }
+  onDispose() { recoverPlayerStateBeforeMutation(); if (canApplyPassiveHealthRegeneration(Object.fromEntries(ACTIVE_DUNGEON_RUNS), this.playerId)) applyHealthRegeneration(this.state.player); this.save(); }
   private save() { if (!this.playerId || !canSaveRoomPlayerSnapshot(ONLINE_PLAYERS.get(this.playerId), this.state.player)) return; this.state.player.lastSeenAt=Date.now(); persistPlayers([this.state.player]); }
   private notice(c: Client, text: string) { this.save(); c.send('notice', { text }); }
   private requireCharacter(c: Client) { if(ONLINE_CLIENTS.get(this.playerId)!==c){c.leave(4021);return false;}const p=this.state.player;let balances;try{balances=preparePlayerCurrencyBalances(p.gold,p.crystals,p.gems);}catch{return (c.send('notice',{text:'Действие отменено: обнаружен некорректный валютный баланс. Обратись к поддержке.'}),false);}if(balances.capped){p.gold=balances.gold;p.crystals=balances.crystals;this.save();}if(!p.race){this.notice(c,'Сначала создай персонажа.');return false;} return true; }
@@ -1555,7 +1555,7 @@ stopPlayerAutosave = startPlayerAutosave({
   save: () => {
     if (ONLINE_PLAYERS.size) {
       recoverPlayerStateBeforeMutation();
-      for (const player of ONLINE_PLAYERS.values()) applyHealthRegeneration(player);
+      for (const [playerId, player] of ONLINE_PLAYERS) if (canApplyPassiveHealthRegeneration(Object.fromEntries(ACTIVE_DUNGEON_RUNS), playerId)) applyHealthRegeneration(player);
       persistPlayers(Array.from(ONLINE_PLAYERS.values()));
     }
   },
