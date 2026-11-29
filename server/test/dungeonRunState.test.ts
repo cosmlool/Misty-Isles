@@ -271,10 +271,10 @@ test('startup validation rejects terminal status and outcome mismatches', () => 
   const completed = finishDungeonRun(state, 'win', 3000);
   assert.throws(() => validateDungeonRunStore({
     run_001: { ...completed, terminalResult: { ...completed.terminalResult!, outcome: 'leader_afk' } },
-  }), /invalid terminal status\\/result pairing/);
+  }), /invalid terminal status\/result pairing/);
   assert.throws(() => validateDungeonRunStore({
     run_001: { ...completed, status: 'aborted', terminalResult: { ...completed.terminalResult!, outcome: 'win' } },
-  }), /invalid terminal status\\/result pairing/);
+  }), /invalid terminal status\/result pairing/);
   assert.throws(() => validateDungeonRunStore({
     run_001: { ...state, terminalResult: completed.terminalResult },
   }), /active run with a terminal result/);
