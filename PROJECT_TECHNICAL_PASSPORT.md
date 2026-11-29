@@ -257,3 +257,13 @@ CI — окончательная проверка изменения. Пуст�
 - Important execution constraint: the current dungeon handler commits entry, all planned rounds, and terminal finalization synchronously in one server message callback. A socket `onLeave` callback cannot interleave between those synchronous round commits. A process interruption can leave an active durable run; recovery of the remaining rounds and an offline party member is already covered by `dungeonRunLifecycleRuntime.test.ts` (interrupted lifecycle resume and offline group participant resume), while `groupDungeonRuntime.test.ts` covers real reconnect/result replay after process restart.
 - Conclusion: no reproducible disconnect/autosave overwrite defect found. A synthetic “disconnect mid-fight” network test would misrepresent the current synchronous runtime; no runtime behavior or combat formula was changed.
 - Next: audit reconnect/session replacement and shutdown persistence ordering against active-run ownership, then inspect remaining shared-WAL recovery boundaries. Preserve combat formulas, RNG, rewards, loot, and client protocol unless a reproducible defect is found.
+
+
+## 2026-11-29 — Session ownership and graceful shutdown audit
+
+- PR #52 merged after green CI: Quality Gate run `46268433600` succeeded on exact HEAD `8b659d109556e10ac38070f6f2d1f462606ce4c4`; squash merge `ff8bc3b64536ef932b36da8a8cb18bb7b250847b`.
+- Session lifecycle: `GameRoom.onJoin` validates the session and rejects an already-online player before registering a new room. Online player/client/session-hash maps are then populated as a single synchronous join path. Reconnect immediately dispatches pending result events and sends the active dungeon recovery view.
+- Stale lifecycle callbacks are fenced by `isCurrentRoomSession`; room disposal saves are additionally fenced by `canSaveRoomPlayerSnapshot`. A stale room cannot delete or persist over the current session owner. Existing `duplicateSessionRuntime.test.ts` and `playerSessionOwnership.test.ts` cover rejection and ownership fencing.
+- Graceful shutdown order: stop periodic autosave in `onBeforeShutdown`; persist registered online players in `onShutdown` after shared-state recovery; propagate persistence errors; retain the data-directory lock until actual process exit. `gracefulShutdownRuntime.test.ts` verifies authenticated loopback shutdown, online-player persistence, lock release, and exclusive data-directory ownership.
+- No demonstrated runtime defect. Missing combined coverage: shutdown/restart with an active durable dungeon record and a participant snapshot that must remain in sync. Add that integration regression before considering this boundary fully closed.
+- No combat/reward/RNG/loot/balance/protocol changes.
