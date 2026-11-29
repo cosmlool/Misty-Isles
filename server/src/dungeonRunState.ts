@@ -118,12 +118,21 @@ export function validateDungeonRunStore(value: unknown): DungeonRunStore {
         throw new Error(`dungeon_runs.json contains invalid participant state for ${playerId} in ${key}.`);
       }
     }
-    if (raw.status !== 'active' && (!isRecord(raw.terminalResult) ||
-      !['win', 'loss', 'leader_afk', 'leader_dead'].includes(raw.terminalResult.outcome) ||
-      !Number.isFinite(raw.terminalResult.committedAt) ||
-      raw.terminalResult.requestId !== raw.requestId ||
-      (raw.terminalResult.claimId !== undefined && raw.terminalResult.claimId !== `dungeon:${key}:${raw.requestId}:${raw.terminalResult.outcome}`))) {
+    if (raw.status === 'active' && raw.terminalResult !== undefined) {
+      throw new Error(`dungeon_runs.json contains an active run with a terminal result: ${key}.`);
+    }
+    if (raw.status !== 'active' && !isRecord(raw.terminalResult)) {
       throw new Error(`dungeon_runs.json contains a terminal run without a durable terminal result: ${key}.`);
+    }
+    if (raw.status !== 'active' &&
+      (!['win', 'loss', 'leader_afk', 'leader_dead'].includes(raw.terminalResult.outcome) ||
+       (raw.status === 'completed'
+         ? !['win', 'loss'].includes(raw.terminalResult.outcome)
+         : !['leader_afk', 'leader_dead'].includes(raw.terminalResult.outcome)) ||
+       !Number.isFinite(raw.terminalResult.committedAt) ||
+       raw.terminalResult.requestId !== raw.requestId ||
+       (raw.terminalResult.claimId !== undefined && raw.terminalResult.claimId !== `dungeon:${key}:${raw.requestId}:${raw.terminalResult.outcome}`))) {
+      throw new Error(`dungeon_runs.json contains an invalid terminal status/result pairing: ${key}.`);
     }
     if (raw.preparedEncounter !== undefined) {
       const prepared = validatePreparedDungeonEncounter(raw.preparedEncounter);
@@ -136,6 +145,10 @@ export function validateDungeonRunStore(value: unknown): DungeonRunStore {
           prepared.participants[id].hpAfter > raw.participants[id].maxHealth ||
           (prepared.playerSnapshots[id].id !== undefined && prepared.playerSnapshots[id].id !== id))) {
         throw new Error(`dungeon_runs.json contains a prepared encounter that does not match run ${key}.`);
+      }
+      if (raw.status === 'completed' &&
+          prepared.combat.win !== (raw.terminalResult?.outcome === 'win')) {
+        throw new Error(`dungeon_runs.json terminal outcome does not match the prepared encounter for ${key}.`);
       }
       raw.preparedEncounter = prepared;
     }
