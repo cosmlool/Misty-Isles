@@ -4471,3 +4471,17 @@ Quality Gate 43931230374 failed because the new dungeon test file contained a li
 - Added and registered `dungeonPlayerSnapshot.test.ts` for JSON parity, server-only field preservation, mutation isolation, and invalid-source rejection.
 - This is a preparation isolation slice only. The handler remains synchronous one-shot and still needs conversion to atomic active entry, authenticated resume/advance, round commits, and terminal-only finalization.
 - Static GitHub reread completed. Assistant did not run tests/CI. New HEAD requires user CI.
+
+
+## 2026-11-29 — PR #39 интегрирован; аудит dungeon finalization
+
+- На точном PR #39 HEAD `ecf82b6e790472fc86ce832be925ce75924f3b6e` GitHub подтвердил Server checks run `46243360253` и Misty Isles Quality Gate run `46243360232`, оба success.
+- PR #39 был mergeable, review threads отсутствовали, base оставался `main`. После перевода из Draft выполнен Squash merge.
+- Проверенный merge commit и актуальный HEAD `main`: `25db1e934173a5515716ee83a453c95ed43827f9`.
+- Новый аудит обнаружил, что `commitCommittedDungeonEncounterFinalization()` передавал в shared-WAL commit `prepared.players`, но не принимал полный текущий players store. При вызове без optional `players` это могло привести к записи только snapshots участников и потере остальных записей `players.json`.
+- Исправлено: полный `players` store стал обязательным аргументом commit wrapper и передаётся в `prepareCommittedDungeonEncounterFinalization()`; immutable snapshots участников по-прежнему имеют приоритет только для соответствующих ID.
+- Regression test проверяет сохранение unrelated player record при terminal commit и сохранение idempotent retry/recovery guard.
+- Изменены только `server/src/dungeonPreparedEncounterFinalizationRuntime.ts` и соответствующий test. Production handler пока не вызывает этот commit wrapper; фактическое включение resumable gameplay не заявляется.
+- Новая ветка: `feature/dungeon-resumable-runtime-2026-11-29`. Коммиты `d1e9414b6baffac5e928f2b75d408e0312b9f276`, `fb7574730283f4faf693a010217d6186c7e826cd`.
+- Статическая сверка исходника и regression test выполнена после изменений; тесты/CI ассистентом не запускались.
+- Следующий шаг после CI: интегрировать prepared active-run start в production handler и добавить authenticated per-round advance/recovery. Перед этим сохранить полный players store в каждой транзакции; terminal settlement должен применять только frozen participant snapshots поверх полного store.
