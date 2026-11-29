@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createSharedStateTransactionStore } from '../src/sharedStateTransactions.js';
+import { createSharedStateTransactionStore, type SharedStateSnapshot } from '../src/sharedStateTransactions.js';
 import { createSharedStateRuntime } from '../src/sharedStateRuntime.js';
 import { createPreparedDungeonEncounter } from '../src/dungeonEncounterPreparation.js';
 import { createDungeonRunRecord, type DungeonRunStore } from '../src/dungeonRunState.js';
@@ -69,11 +69,11 @@ function createRuntime(dataDir: string, crashAt?: number) {
   let calls = 0;
   const runtime = {
     transactWithRecovery<T>(prepare: (recovery: { recovered: boolean; playersRecovered: boolean }) => {
-      files: Record<string, unknown>; result: T; skipWrite?: boolean;
+      files: SharedStateSnapshot; result: T; skipWrite?: boolean;
     }): T {
       calls += 1;
       if (crashAt === calls) throw new Error('simulated process interruption');
-      return base.transactWithRecovery(prepare as any);
+      return base.transactWithRecovery(prepare);
     },
   };
   return { runtime, files, store, calls: () => calls };
