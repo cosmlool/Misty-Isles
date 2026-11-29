@@ -276,3 +276,12 @@ The lifecycle resume regression exposed an invalid validation assumption: the cu
 
 - Opened PR #45 against `main` for the active-dungeon passive-regeneration guard. Initial PR HEAD: `a61fb51eff504b7339c57280e1f56348a4654ec6`.
 - The PR is not merged. Required CI is pending/has not been confirmed green; do not merge until both required workflows pass on the final exact HEAD.
+
+
+## 2026-11-29 — PR #45 merged after green CI
+
+- User confirmed CI passed. GitHub independently verified both required workflows on exact PR #45 HEAD `174262980e15b790df31e75e108d39e80c5a2041`: Server checks run `46262588504` and Misty Isles Quality Gate run `46262588522`; both completed successfully.
+- PR #45 was open and mergeable against `main` `023b03cdc112b8bc02276d0c03d56f6cdc40c3c5`; squash merge completed successfully. Merge commit: `dd5aaf64debfcb639e9b01e788ae303b3ef2c1b6`.
+- Integrated the active-dungeon passive HP regeneration guard, its regression test, and the checkpoint/audit documentation. Active-run HP remains authoritative in the durable dungeon run until terminal settlement; players outside active runs and terminal-run participants retain normal passive regeneration.
+- No combat formulas, lifesteal, damage schedules, rewards, RNG, loot, or client protocol were changed.
+- Next: continue auditing group disconnect/autosave and compare intermediate round HP with frozen terminal HP for lifesteal/buffer cases. Preserve formulas unless a reproducible defect is established.
