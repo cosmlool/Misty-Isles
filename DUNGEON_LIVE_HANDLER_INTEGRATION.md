@@ -197,3 +197,16 @@ Regression tests: `server/test/dungeonRequestRecovery.test.ts` — unknown reque
 - Added an `afterSync` test hook and regression tests for both legacy recovery paths, checking file-sync → directory-sync ordering and the final directory sync after journal removal.
 - These stores remain recovery-only in production; no new runtime writes were routed back to their legacy commit methods. Transaction contents, game data, economy rules, and player/clan state semantics were not changed.
 - Full CI on the resulting HEAD is pending. Do not treat this stage as complete until server tests/build and the full Quality Gate pass.
+
+
+## 2026-11-29 — production handler switched to resumable WAL lifecycle
+
+- The old one-shot terminal commit helper is no longer used by `Room.runExpeditionDungeon()`; its source/test were removed.
+- The existing combat/reward/drop/quest/report calculations still execute on detached Player snapshots and are converted into one immutable `PreparedDungeonEncounter`. No formulas, RNG call order, drop roll order, or recipient allocation logic were changed.
+- The prepared encounter is committed atomically with entry attempt/battle counters and an active run. Each deterministic round is committed separately. Terminal player snapshots and outbox events are applied only after the last round.
+- Added `commitPreparedDungeonRunLifecycle()` to coordinate start/round/finalization and support safe resume from the persisted active run. The same request cannot charge attempts twice.
+- Added authenticated `dungeonResume`, a client recovery card action, active-run participant mutation lock, and online snapshot synchronization after every WAL phase.
+- Room disconnect no longer persists expedition/lastSeen metadata over an active frozen dungeon snapshot.
+- Added/registers `dungeonRunLifecycleRuntime.test.ts` for full lifecycle and interrupted-round resume.
+- This is now a live durable resumable path, but it does not introduce manual round pacing; remaining rounds are committed sequentially within the initial or resume request.
+- Assistant did not run tests/CI. Validate the exact current branch HEAD before merge.
