@@ -6,6 +6,7 @@ import test from 'node:test';
 import { createSharedStateTransactionStore, type SharedStateSnapshot } from '../src/sharedStateTransactions.js';
 import { createSharedStateRuntime } from '../src/sharedStateRuntime.js';
 import { createPreparedDungeonEncounter } from '../src/dungeonEncounterPreparation.js';
+import type { DungeonRequestResultEvent } from '../src/dungeonRequestResultPreparation.js';
 import { createDungeonRunRecord, type DungeonRunStore } from '../src/dungeonRunState.js';
 import { commitPreparedDungeonRunLifecycle } from '../src/dungeonRunLifecycleRuntime.js';
 
@@ -26,7 +27,7 @@ function fixture() {
   const report2 = { mode: 'Подземелье', rounds: 2, result: 'win', playerId: 'p2' };
   const text1 = 'ПОДЗЕМЕЛЬЕ ПРОЙДЕНО: Тест.';
   const text2 = 'ПОДЗЕМЕЛЬЕ ПРОЙДЕНО: Тест.';
-  const event = (playerId: string, report: Record<string, unknown>, resultText: string) => {
+  const event = (playerId: string, report: Record<string, unknown>, resultText: string): DungeonRequestResultEvent => {
     const eventId = `dungeon:run_lifecycle:${playerId}:combatResult`;
     return {
       eventId, runId: 'run_lifecycle', playerId, messageType: 'combatResult',
