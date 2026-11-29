@@ -182,3 +182,14 @@ CI — окончательная проверка изменения. Пуст�
 - Corrected only the stale test expectation. The guest remains unable to execute admin commands or mutate character state before character creation; authenticated players with created characters retain the temporary self-only admin access.
 - No production code, admin command behavior, character data, gameplay formulas, or balance changed in this correction.
 - Fix commit: `f6d30e89006c9b00f4b91bab60b4a3286e73d5c9`. CI must be rerun by the user on the updated exact PR HEAD; do not merge until both required workflows pass.
+
+
+## 2026-11-29 — PR #43 merged after green CI
+
+- User confirmed CI passed; GitHub independently verified both required workflows on exact PR #43 HEAD `2f419a05434c1f358a40b91491d0d4c488d24e97`: Server checks run `46257586548` and Misty Isles Quality Gate run `46257586546`; both completed successfully.
+- PR #43 was open and mergeable, based on main `d397c2e534e3e72a16ef8685c41c4ff574449568`. Squash merge completed successfully.
+- PR #43 is closed/merged. Merge commit: `58ad3d545d9f1bc7815fedee1c518f80b5930228`.
+- GitHub confirmed `main` points exactly to `58ad3d545d9f1bc7815fedee1c518f80b5930228`.
+- Integrated temporary public admin access, the guest guard regression-test correction, and all associated journal updates. Admin commands remain available to authenticated players with created characters and operate only on their own character.
+- Post-merge Server checks and Misty Isles Quality Gate started on the merge commit and were still in progress at checkpoint time. PR-head CI was green; monitor main CI before starting the next code change.
+- Next project task remains the dungeon durability audit from the preceding checkpoint: crash/recovery regression coverage around entry and terminal boundaries, group disconnect/autosave, and intermediate HP/lifesteal plan versus frozen terminal HP. Preserve formulas; fix only reproducible defects.
