@@ -41,6 +41,7 @@ export function commitPreparedDungeonRunLifecycle(input: {
   outbox: DungeonResultOutbox;
   now: number;
   dailyLimit?: number;
+  onProgress?: (run: DungeonRunRecord) => void;
 }): CommittedDungeonRunLifecycle {
   if (!Number.isFinite(input.now)) throw new Error('Invalid dungeon lifecycle timestamp.');
 
@@ -55,6 +56,7 @@ export function commitPreparedDungeonRunLifecycle(input: {
   });
 
   let run = started.run;
+  input.onProgress?.(run);
   let runs = started.runs;
   let players: Record<string, Record<string, unknown>> = started.players;
   let roundsCommitted = 0;
@@ -72,6 +74,7 @@ export function commitPreparedDungeonRunLifecycle(input: {
       now: Math.max(input.now, run.updatedAt + 1),
     });
     run = next.run;
+    input.onProgress?.(run);
     runs = { ...runs, [run.runId]: run };
     players = next.players;
     roundsCommitted += 1;
@@ -86,6 +89,7 @@ export function commitPreparedDungeonRunLifecycle(input: {
     outbox: input.outbox,
   });
 
+  input.onProgress?.(finalized.run);
   return {
     run: finalized.run,
     players: finalized.players,
