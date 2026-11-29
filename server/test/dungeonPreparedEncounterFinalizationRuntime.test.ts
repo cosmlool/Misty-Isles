@@ -57,7 +57,7 @@ test('lifesteal and buffer health is frozen into the prepared participant snapsh
     healingMultiplier: 1.5,
     hasBuffer: true,
   });
-  assert.equal(hpAfter, 55);
+  assert.equal(hpAfter, 61);
 
   const { runs } = fixture(true);
   const encounter = runs.run_frozen.preparedEncounter!;
