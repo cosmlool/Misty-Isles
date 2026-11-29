@@ -73,6 +73,8 @@ export function commitCommittedDungeonEncounterFinalization(input: {
   runtime: CommittedEncounterFinalizationRuntime;
   runId: string;
   runs: DungeonRunStore;
+  /** Complete current players store; frozen participant snapshots override only their own records. */
+  players: Record<string, Record<string, unknown>>;
   now: number;
   outbox?: DungeonResultOutbox;
   events?: Parameters<typeof prepareDungeonRunFinalization>[0]['events'];
@@ -81,7 +83,10 @@ export function commitCommittedDungeonEncounterFinalization(input: {
     if (recovery.recovered) {
       throw new Error('Shared state was recovered during committed encounter finalization; reload run and outbox snapshots before retrying.');
     }
-    const prepared = prepareCommittedDungeonEncounterFinalization(input);
+    const prepared = prepareCommittedDungeonEncounterFinalization({
+      ...input,
+      players: input.players,
+    });
     return {
       files: {
         players: prepared.players,
