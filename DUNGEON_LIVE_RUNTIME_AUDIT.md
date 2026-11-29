@@ -246,3 +246,7 @@ The user has also explicitly authorized immediate merge to `main` after required
 - No combat formulas, RNG order, drop allocation, rewards, balance, or player-facing rules changed.
 - Fix commits: `548ac82256882e170fc69bd9fd3ae25c05abe771` (outbox publication), `7333e3c80e00c551a6fb63af0a7a4701b46fdd2a` (resume test), `67bd94ff0f857dd74dd18eb555e993df3bf1931d` (source regression assertion).
 - Assistant performed source-level diagnosis and patch review only; did not run local tests or CI. PR #41 remains open and must be rechecked by the user on the latest exact HEAD after these commits.
+
+## 2026-11-29 — CI finding: retry after durable round
+
+The lifecycle resume regression exposed an invalid validation assumption: the current run participant HP advances after each durable round, but the prepared encounter retains entry HP. `prepareDungeonRunExecution()` now distinguishes first-time preparation from already-committed reuse. Existing snapshots are accepted only with exact encounter and round-plan parity; entry HP checks apply only before the first execution commit. No combat or reward logic changed.
