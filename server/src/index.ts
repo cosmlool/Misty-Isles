@@ -792,7 +792,7 @@ class GameRoom extends Room<RoomState> {
         encounter:run.preparedEncounter,
         outbox:loadDungeonResultOutbox(),
         now:Date.now(),
-        onProgress:(current)=>{if(current.status==='active')ACTIVE_DUNGEON_RUNS.set(current.runId,current);else ACTIVE_DUNGEON_RUNS.delete(current.runId);},
+        onProgress:(current,snapshots)=>{if(current.status==='active')ACTIVE_DUNGEON_RUNS.set(current.runId,current);else ACTIVE_DUNGEON_RUNS.delete(current.runId);for(const playerId of current.participantIds){const online=ONLINE_PLAYERS.get(playerId),saved=snapshots[playerId];if(online&&saved)applyPlayerSave(online as any,saved);}},
       });
       ACTIVE_DUNGEON_RUNS.delete(run.runId);
       for(const playerId of run.participantIds){
@@ -1338,7 +1338,7 @@ function persistDungeonResultPlayers(players:Player[],encounter:PreparedDungeonE
       encounter,
       outbox:loadDungeonResultOutbox(),
       now:Date.now(),
-      onProgress:(current)=>{if(current.status==='active')ACTIVE_DUNGEON_RUNS.set(current.runId,current);else ACTIVE_DUNGEON_RUNS.delete(current.runId);},
+      onProgress:(current,snapshots)=>{if(current.status==='active')ACTIVE_DUNGEON_RUNS.set(current.runId,current);else ACTIVE_DUNGEON_RUNS.delete(current.runId);for(const playerId of current.participantIds){const online=ONLINE_PLAYERS.get(playerId),saved=snapshots[playerId];if(online&&saved)applyPlayerSave(online as any,saved);}},
     });
     ACTIVE_DUNGEON_RUNS.delete(run.runId);
     for(const player of players){
