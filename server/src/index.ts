@@ -1326,7 +1326,13 @@ function dispatchDungeonResultsToClient(playerId:string,client:Client){
     send:(type,payload)=>client.send(type,payload),
     acknowledge:(eventId)=>{
       markDungeonResultEventDelivered({runtime:sharedStateRuntime,outbox:loadDungeonResultOutbox(),eventId,now:Date.now()});
-      compactDeliveredDungeonResultOutbox({runtime:sharedStateRuntime,outbox:loadDungeonResultOutbox(),runs:loadDungeonRunStore()});
+      const compacted=compactDeliveredDungeonResultOutbox({runtime:sharedStateRuntime,outbox:loadDungeonResultOutbox(),runs:loadDungeonRunStore()});
+      if(process.env.MISTY_DUNGEON_OUTBOX_DEBUG==='1'){
+        const current=loadDungeonResultOutbox()[eventId];
+        const run=current?loadDungeonRunStore()[current.runId]:undefined;
+        const mirror=run?.preparedEncounter?.outboxEvents?.find(event=>event.eventId===eventId);
+        console.error('Dungeon outbox compaction diagnostic:',JSON.stringify({eventId,removedEventIds:compacted.removedEventIds,event:current,runStatus:run?.status,runId:run?.runId,mirror}));
+      }
     },
   });
 }
