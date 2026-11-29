@@ -158,3 +158,54 @@ test('interrupted lifecycle resumes from the durable round without charging entr
     rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+
+test('offline group participant resumes from durable HP snapshot without duplicate entry charges', () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'misty-dungeon-offline-member-'));
+  try {
+    const { run, players, encounter } = fixture();
+    const interrupted = createRuntime(dataDir, 3);
+    assert.throws(() => commitPreparedDungeonRunLifecycle({
+      runtime: interrupted.runtime,
+      run,
+      players,
+      runs: {},
+      day,
+      encounter,
+      outbox: {},
+      now: 120,
+    }), /simulated process interruption/);
+
+    const durableRuns = readJson(interrupted.files.dungeonRuns) as DungeonRunStore;
+    const durablePlayers = readJson(interrupted.files.players);
+    assert.equal(durableRuns.run_lifecycle.status, 'active');
+    assert.equal(durableRuns.run_lifecycle.roundIndex, 1);
+    assert.equal(durablePlayers.p2.health, durableRuns.run_lifecycle.participants.p2.health);
+    assert.equal(durablePlayers.p2.battles, 1);
+    assert.equal(JSON.parse(durablePlayers.p2.quests).dungeonRuns, 1);
+
+    // p2 is deliberately absent from any live-room map: only their durable
+    // player snapshot is available while the leader resumes the frozen party run.
+    const resumed = createRuntime(dataDir);
+    const result = commitPreparedDungeonRunLifecycle({
+      runtime: resumed.runtime,
+      run: durableRuns.run_lifecycle,
+      players: durablePlayers,
+      runs: durableRuns,
+      day,
+      encounter,
+      outbox: readJsonOrEmpty(interrupted.files.dungeonOutbox),
+      now: 130,
+    });
+
+    assert.equal(result.run.status, 'completed');
+    assert.equal(result.players.p2.health, encounter.participants.p2.hpAfter);
+    assert.equal(result.players.p2.gold, encounter.playerSnapshots.p2.gold);
+    assert.equal(result.players.p2.battles, 1, 'offline participant entry is not charged twice');
+    assert.equal(JSON.parse(String(result.players.p2.quests)).dungeonRuns, 1);
+    assert.equal(result.players.unrelated.gold, players.unrelated.gold);
+    assert.equal(Object.keys(result.outbox).length, 2, 'the result remains claimable for both party members');
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
