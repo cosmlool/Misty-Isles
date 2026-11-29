@@ -4531,3 +4531,24 @@ Quality Gate 43931230374 failed because the new dungeon test file contained a li
 - GitHub comparison confirmed `main` was identical to merge commit `fb0df8c3e3ca24c36abf477415f6787e0af9dbba` (0 ahead / 0 behind) immediately after merge.
 - Integrated resumable live dungeon lifecycle and the CI correction for immutable encounter resume validation, plus all tests and journal updates from PR #41. No combat formulas, RNG order, loot, rewards, balance, or client protocol were intentionally changed.
 - Next: continue the dungeon durability audit from the documented checkpoint, especially crash/recovery regression coverage around entry and terminal boundaries, group disconnect/autosave, and the intermediate HP/lifesteal plan versus frozen terminal HP. Preserve existing formulas; change only when a reproducible defect is established.
+
+## 2026-11-29 — Temporary public admin access
+
+- User explicitly confirmed that they are the only person currently playing and asked to open the admin panel to everyone. The temporary public mode is therefore enabled for every player with a valid authenticated session and a loaded character.
+- Removed the server-side player-ID allowlist gate from the authenticated `admin` message handler. The existing authenticated-message wrapper remains in place; unauthenticated messages still cannot reach the handler.
+- Admin commands continue to operate only on `this.state.player` for the authenticated room. Client-supplied `playerId`, `isAdmin`, and `role` fields do not select another character or grant authority.
+- The existing client admin panel is already present; its explanatory copy now reflects temporary public access. No additional admin actions or gameplay rules were added.
+- Updated the isolated WebSocket runtime test: with an empty `MISTY_ADMIN_PLAYER_IDS`, two authenticated players can each run an admin command on their own character, while forged target IDs do not change the other player's save.
+- Important temporary exposure: every authenticated player on any deployment running this code can use all admin actions, including `resetCharacter`, on their own character. Do not expose a public multi-player server while this mode remains enabled. Restore an explicit server-side allowlist before inviting other players.
+- PR #42 documentation checkpoint was merged after successful push and pull-request Quality Gate runs on exact HEAD `489554d0dac2cbf594e05f2130706e10d8fa0539`; merge commit `d397c2e534e3e72a16ef8685c41c4ff574449568`.
+- Admin-access change is on branch `feat/temporary-public-admin-access`; code and regression test are committed. Awaiting user CI on the PR's exact HEAD before integration.
+
+
+## 2026-11-29 — Admin panel CI failure correction
+
+- CI on PR #43 HEAD `4386373b1408194ab284669d66a7561b18bc2ba9` failed in both required workflows because of one shared server-test failure; all other server tests (546/547), client build, browser smoke tests, and data/docs quality checks passed.
+- Failing test: `server/test/guestActionsRuntime.test.ts`, scenario “guest gameplay actions cannot consume rewards or alter character state before character creation”.
+- The test still expected the old allowlist denial text (`Нет прав для выполнения этой команды.`) for an uncreated guest. Temporary public admin mode intentionally removed that allowlist gate, and the authenticated admin handler now reaches the existing `requireCharacter()` guard first, correctly returning `Сначала создай персонажа.`.
+- Corrected only the stale test expectation. The guest remains unable to execute admin commands or mutate character state before character creation; authenticated players with created characters retain the temporary self-only admin access.
+- No production code, admin command behavior, character data, gameplay formulas, or balance changed in this correction.
+- Fix commit: `f6d30e89006c9b00f4b91bab60b4a3286e73d5c9`. CI must be rerun by the user on the updated exact PR HEAD; do not merge until both required workflows pass.
