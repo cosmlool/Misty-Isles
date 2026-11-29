@@ -295,3 +295,10 @@ CI — окончательная проверка изменения. Пуст�
 - Continued the cross-file audit and found that `validateDungeonRunStore` accepted impossible terminal combinations: `completed` with `leader_afk/leader_dead`, `aborted` with `win/loss`, and an `active` run carrying a terminal result. It also did not compare a completed run's terminal outcome with the frozen prepared encounter's `combat.win`.
 - PR #58 adds fail-closed validation for these status/outcome invariants and regression tests for each mismatch. This is persistence validation only; no gameplay, combat, reward, RNG, loot, balance, or client protocol changes.
 - Next: wait for CI on the exact PR #58 HEAD; after the user confirms CI passed, independently verify all required checks before merge. Then continue the cross-file audit for consistency between terminal participant settlement snapshots and the final durable player records.
+
+### PR #58 CI correction — 2026-11-29
+
+- Initial CI on HEAD `f8237bcf680ce8c40cd0db2a06f07490cde96747` failed in one existing `dungeonRunState.test.ts` assertion (554/555 tests passed). The new validator returned a broader error message when `terminalResult` was absent; the pre-existing test intentionally asserts the legacy missing-result message.
+- Corrected validation to preserve the original missing-terminal-result error for absent records, while retaining the new status/outcome pairing error for malformed present records. No validation rule was weakened.
+- Correction commit: `53af731b070eea3c935e2b1e115ca12c88fb8755`. CI must be checked again on this exact new HEAD; no merge until all required checks pass.
+
