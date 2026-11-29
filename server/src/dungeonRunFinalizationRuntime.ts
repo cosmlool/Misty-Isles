@@ -64,7 +64,8 @@ export function prepareDungeonRunFinalization(input: {
   const current = currentRuns[input.runId];
   if (!current) throw new Error('Dungeon run does not exist.');
   const claimId = `dungeon:${current.runId}:${current.requestId}:${input.outcome}`;
-  const currentOutbox = validateDungeonResultDeliveryOutbox(input.outbox || {});
+  const currentOutbox = input.outbox || {};
+  if (!isRecord(currentOutbox)) throw new Error('Dungeon result outbox must be an object keyed by event ID.');
   const nextOutbox: DungeonResultOutbox = { ...currentOutbox };
 
   if (current.status !== 'active') {

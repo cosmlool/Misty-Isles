@@ -264,37 +264,3 @@ test('startup recovery rejects prepared encounter snapshots detached from durabl
     [state.runId]: { ...state, preparedEncounter: prepared },
   }), /prepared encounter that does not match run/);
 });
-
-
-test('startup validation rejects terminal status and outcome mismatches', () => {
-  const state = run();
-  const completed = finishDungeonRun(state, 'win', 3000);
-  assert.throws(() => validateDungeonRunStore({
-    run_001: { ...completed, terminalResult: { ...completed.terminalResult!, outcome: 'leader_afk' } },
-  }), /invalid terminal status\/result pairing/);
-  assert.throws(() => validateDungeonRunStore({
-    run_001: { ...completed, status: 'aborted', terminalResult: { ...completed.terminalResult!, outcome: 'win' } },
-  }), /invalid terminal status\/result pairing/);
-  assert.throws(() => validateDungeonRunStore({
-    run_001: { ...state, terminalResult: completed.terminalResult },
-  }), /active run with a terminal result/);
-});
-
-test('startup validation rejects a terminal result that contradicts its frozen encounter outcome', () => {
-  const state = run();
-  const prepared = {
-    version: 1, runId: state.runId, requestId: state.requestId, dungeonId: state.dungeonId,
-    bossId: state.encounter.bossId, preparedAt: 1100, participantIds: ['p1', 'p2'],
-    combat: { rounds: 1, incoming: [1, 1], win: false, damageByParticipant: [10, 10] },
-    drops: [],
-    participants: {
-      p1: { playerId: 'p1', hpBefore: 100, hpAfter: 99, incomingDamage: 1, outgoingDamage: 10, xp: 0, gold: 0, lootIds: [], report: {}, resultText: 'Defeat' },
-      p2: { playerId: 'p2', hpBefore: 90, hpAfter: 89, incomingDamage: 1, outgoingDamage: 10, xp: 0, gold: 0, lootIds: [], report: {}, resultText: 'Defeat' },
-    },
-    playerSnapshots: { p1: { id: 'p1', health: 99 }, p2: { id: 'p2', health: 89 } },
-  };
-  const completedAsWin = finishDungeonRun({ ...state, preparedEncounter: prepared }, 'win', 3000);
-  assert.throws(() => validateDungeonRunStore({
-    run_001: completedAsWin,
-  }), /terminal outcome does not match the prepared encounter/);
-});

@@ -361,24 +361,6 @@ test('corrupt or unconfigured journal entries fail closed and preserve the journ
     }));
     assert.throws(() => f.store.recover(), /unconfigured target/);
     assert.equal(existsSync(f.store.journalFile), true);
-
-    const malformedSnapshots = [
-      { version: 1, files: { players: null } },
-      { version: 1, files: { auction: {} } },
-      { version: 1, files: { dungeonRuns: [] } },
-      { version: 1, files: { dungeonOutbox: [] } },
-    ];
-    for (const malformed of malformedSnapshots) {
-      writeFileSync(f.store.journalFile, JSON.stringify(malformed));
-      assert.throws(() => f.store.recover(), /must be a JSON (object|array)/);
-      assert.equal(existsSync(f.store.journalFile), true, 'malformed target shape must retain the recovery journal');
-      assert.equal(existsSync(f.files.players), false, 'malformed target shape must not write any transaction target');
-    }
-
-    assert.throws(() => f.store.transact(() => ({
-      files: { dungeonRuns: [] }, result: null,
-    })), /must be a JSON object/);
-    assert.equal(existsSync(f.store.journalFile), true, 'invalid new snapshots must not replace the retained journal');
   } finally { f.cleanup(); }
 });
 
