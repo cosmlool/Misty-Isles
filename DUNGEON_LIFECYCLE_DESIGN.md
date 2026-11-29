@@ -360,3 +360,8 @@ Required next implementation slice:
 6. Remove the old one-shot path when the new flow is complete; do not retain parallel legacy combat fallback.
 
 This is an integration safety boundary, not a claim that resumable gameplay is already live.
+
+
+## 2026-11-29 — main integration authorization
+
+The user explicitly authorizes immediate integration into `main` when the code passes the required checks and CI is green on the exact current commit. No separate per-merge approval is required. Before merging, verify the exact head SHA, all required CI workflows, current base, and absence of unverified changes/conflicts; after merge, verify the resulting merge commit and main. Never bypass failed/pending checks or merge a changed, unverified head. All work remains in the normal chat; do not use Work mode.
