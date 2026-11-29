@@ -3740,3 +3740,13 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - No combat formulas, RNG order, drop allocation, rewards, balance, or player-facing rules changed.
 - Fix commits: `548ac82256882e170fc69bd9fd3ae25c05abe771` (outbox publication), `7333e3c80e00c551a6fb63af0a7a4701b46fdd2a` (resume test), `67bd94ff0f857dd74dd18eb555e993df3bf1931d` (source regression assertion).
 - Assistant performed source-level diagnosis and patch review only; did not run local tests or CI. PR #41 remains open and must be rechecked by the user on the latest exact HEAD after these commits.
+
+## 2026-11-29 — CI correction: resumable dungeon retry validation
+
+- CI failed on PR #41 HEAD `5cc97e36af38def1c1a9486804cd9af0b5d71cd6`. Both required workflows failed in server tests: 545/547 passed. Client build, browser smoke tests and data/docs audit passed; server build was skipped after test failure.
+- `dungeonRunLifecycleRuntime.test.ts` exposed a real resume defect: `prepareDungeonRunExecution()` compared the immutable encounter's entry `hpBefore` with mutable participant health after a durable round. The prepared encounter must remain frozen while the run's current HP advances.
+- Fixed `dungeonRunExecutionPreparation.ts`: if an encounter is already committed, retry now verifies exact prepared-encounter identity and round-plan parity, then reuses it without comparing entry HP against progressed HP. Exact entry-HP validation remains mandatory before the first execution commit.
+- `playerPersistenceWriters.test.ts` contained a stale regex for a removed rollback implementation. Updated it to assert the current WAL-aware behavior: pending journal recovery is attempted first and live players are reconciled from durable snapshots; if the journal remains pending, the original error is rethrown without applying stale rollback snapshots.
+- No combat formulas, RNG order, damage schedule, rewards, loot, balance, or client protocol changed.
+- Fix commits: `9f79ce5e20d5b29a765fa68ee2fc979109f05f15` (resume validation), `07582d51595e16edfc69d85f3432fc69fce62fd1` (persistence regression assertion).
+- Assistant did not run local tests or CI. Recheck both required workflows on the latest exact PR HEAD before continuing or merging. PR #41 remains open/not merged.
