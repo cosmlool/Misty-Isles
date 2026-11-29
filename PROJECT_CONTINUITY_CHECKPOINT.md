@@ -3837,3 +3837,12 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - Added a test in PR #50 to exercise sequential reconnect delivery for both group members, proving one player's acknowledgement does not consume the other player's pending result and both are idempotent after acknowledgement.
 - No runtime code or combat formulas changed in this checkpoint.
 - Next: verify CI for PR #50; then continue final audit of autosave/leave/reconnect ownership and any remaining lifecycle boundaries.
+
+
+## 2026-11-29 — PR #50 merged after green CI
+
+- User confirmed CI passed. GitHub independently verified both required workflows on exact PR #50 HEAD `39df7a45d6479c784ecfab1b3d2b47af78e2092d`: Misty Isles Quality Gate run `46266506943` and Server checks run `46266506997`, both completed with `success`.
+- PR #50 was open, non-draft, mergeable, and based on main `8001a96d40c99a8132e65e98e07841dd5de9ec70`. Squash merge completed successfully; merge commit `c863cab97e7fd1cb76679561744e2b540e699bd2`.
+- The test verifies reconnect delivery is isolated by participant: each group member receives only their own pending dungeon result; acknowledging one member's event leaves the other member's event pending; acknowledged events are not resent on later reconnects.
+- PR #50 contains test and journal changes only. No runtime, combat formula, RNG, loot, reward, balance, or client protocol changes.
+- Next: continue the final durability audit of autosave/leave/reconnect ownership and any remaining dungeon lifecycle persistence boundaries. Inspect the current source and existing tests first; add regression coverage only for a demonstrated gap. Preserve combat and reward behavior.
