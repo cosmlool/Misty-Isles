@@ -3911,3 +3911,13 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - No reproducible mismatch was found between participant settlement snapshots and final durable player records. No runtime change was warranted. No combat formulas, RNG, rewards, loot, balance, or client protocol changed.
 - Next: continue the remaining result-delivery audit, especially reconnect replay/dedup boundaries and the relationship between terminal run outcomes, durable per-player result events, and client-side result deduplication. Change code only for a reproducible defect or a concrete missing regression.
 
+
+
+## 2026-11-29 — PR #59 merged; reconnect and client dedup audit
+
+- PR #59 passed all 8 check runs on exact HEAD 1561c03d2ce5b0af8df9cf32ca93d7e130a91d7c; squash merge commit: 0ea972405dd719f6475c7c104f855927bbba3705. Verified main points to that merge commit.
+- Continued the dungeon result-delivery audit. Reconnect dispatch runs on player join; terminal recovery and successful lifecycle completion also dispatch pending events to each online participant.
+- Server dispatch filters by exact player ID, orders pending events deterministically, sends before acknowledging, and leaves failed/unacknowledged events pending for at-least-once replay. WAL recovery prevents a stale acknowledgement snapshot from overwriting recovered outbox state.
+- Verified prepared outbox identity matches explicit request replay identity: dungeon:legacy_<requestId>:<playerId>:combatResult. Client dedup uses player-scoped persistent event history (up to 500 IDs) and session claims.
+- Existing tests cover send/ack failures, process crash and restart replay, per-member event isolation, reconnect delivery, and client dedup across reloads. No reproducible delivery/dedup defect was found; no runtime changes were made.
+- Next: audit retention/compaction of delivered dungeon_outbox.json events and terminal dungeon runs. Establish all replay/idempotency dependencies and a safe retention boundary before any pruning; do not silently delete durable records.
