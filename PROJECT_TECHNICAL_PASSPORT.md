@@ -161,3 +161,14 @@ CI — окончательная проверка изменения. Пуст�
 - GitHub comparison confirmed `main` was identical to merge commit `fb0df8c3e3ca24c36abf477415f6787e0af9dbba` (0 ahead / 0 behind) immediately after merge.
 - Integrated resumable live dungeon lifecycle and the CI correction for immutable encounter resume validation, plus all tests and journal updates from PR #41. No combat formulas, RNG order, loot, rewards, balance, or client protocol were intentionally changed.
 - Next: continue the dungeon durability audit from the documented checkpoint, especially crash/recovery regression coverage around entry and terminal boundaries, group disconnect/autosave, and the intermediate HP/lifesteal plan versus frozen terminal HP. Preserve existing formulas; change only when a reproducible defect is established.
+
+## 2026-11-29 — Temporary public admin access
+
+- User explicitly confirmed that they are the only person currently playing and asked to open the admin panel to everyone. The temporary public mode is therefore enabled for every player with a valid authenticated session and a loaded character.
+- Removed the server-side player-ID allowlist gate from the authenticated `admin` message handler. The existing authenticated-message wrapper remains in place; unauthenticated messages still cannot reach the handler.
+- Admin commands continue to operate only on `this.state.player` for the authenticated room. Client-supplied `playerId`, `isAdmin`, and `role` fields do not select another character or grant authority.
+- The existing client admin panel is already present; its explanatory copy now reflects temporary public access. No additional admin actions or gameplay rules were added.
+- Updated the isolated WebSocket runtime test: with an empty `MISTY_ADMIN_PLAYER_IDS`, two authenticated players can each run an admin command on their own character, while forged target IDs do not change the other player's save.
+- Important temporary exposure: every authenticated player on any deployment running this code can use all admin actions, including `resetCharacter`, on their own character. Do not expose a public multi-player server while this mode remains enabled. Restore an explicit server-side allowlist before inviting other players.
+- PR #42 documentation checkpoint was merged after successful push and pull-request Quality Gate runs on exact HEAD `489554d0dac2cbf594e05f2130706e10d8fa0539`; merge commit `d397c2e534e3e72a16ef8685c41c4ff574449568`.
+- Admin-access change is on branch `feat/temporary-public-admin-access`; code and regression test are committed. Awaiting user CI on the PR's exact HEAD before integration.
