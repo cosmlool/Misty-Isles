@@ -112,9 +112,19 @@ test('interrupted lifecycle resumes from the durable round without charging entr
   try {
     const { run, players, encounter } = fixture();
     const first = createRuntime(dataDir, 3);
+    const progress: Array<{ roundIndex: number; p1Health: unknown; p1Battles: unknown }> = [];
     assert.throws(() => commitPreparedDungeonRunLifecycle({
       runtime: first.runtime, run, players, runs: {}, day, encounter, outbox: {}, now: 120,
+      onProgress: (current, snapshots) => progress.push({
+        roundIndex: current.roundIndex,
+        p1Health: snapshots.p1?.health,
+        p1Battles: snapshots.p1?.battles,
+      }),
     }), /simulated process interruption/);
+    assert.deepEqual(progress, [
+      { roundIndex: 0, p1Health: 100, p1Battles: 1 },
+      { roundIndex: 1, p1Health: 90, p1Battles: 1 },
+    ]);
     const durableRuns = readJson(first.files.dungeonRuns) as DungeonRunStore;
     const durablePlayers = readJson(first.files.players);
     assert.equal(durableRuns.run_lifecycle.status, 'active');
