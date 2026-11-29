@@ -4460,3 +4460,14 @@ Quality Gate 43931230374 failed because the new dungeon test file contained a li
 ## 2026-11-29 — пользовательское разрешение на автоматическую интеграцию
 
 Пользователь разрешил сразу интегрировать изменения в `main`, когда код проходит предусмотренные проверки и CI успешно завершён. Отдельное разрешение на каждое слияние больше не требуется. Перед каждым merge сверять точный HEAD, успешность всех обязательных workflow, актуальность base, отсутствие непроверенных изменений и конфликтов; после merge проверить результат в main. Не обходить проверки и не интегрировать непроверенный/изменившийся HEAD. Обычный чат обязателен, Work mode не использовать.
+
+
+## 2026-11-29 — detached dungeon player preparation
+
+- CI green confirmed by user on prior HEAD `c879d019a3c992492a49f661da61cbd1c538439f`: Server checks run `46176082914` and Quality Gate run `46176082939`, both success.
+- Recorded user authorization: merge verified changes to `main` immediately after all required checks/CI pass on the exact current SHA; no per-merge approval needed. Verify head/workflows/base/conflicts before and merge commit/main after; never bypass checks or merge an unverified SHA.
+- Added `dungeonPlayerSnapshot.ts` to clone persisted Player state plus non-schema cooldown/coordinate fields into a detached Player instance.
+- Live `runExpeditionDungeon()` now resolves participant combat/rewards on detached Player instances. Shared settlement snapshots overlay detached copies of all online players; participant online objects are synchronized only after the terminal WAL transaction succeeds.
+- Added and registered `dungeonPlayerSnapshot.test.ts` for JSON parity, server-only field preservation, mutation isolation, and invalid-source rejection.
+- This is a preparation isolation slice only. The handler remains synchronous one-shot and still needs conversion to atomic active entry, authenticated resume/advance, round commits, and terminal-only finalization.
+- Static GitHub reread completed. Assistant did not run tests/CI. New HEAD requires user CI.
