@@ -47,7 +47,7 @@ test('removes only delivered events with an exact immutable mirror in a terminal
       ...f.runs.run_1,
       preparedEncounter: {
         ...f.runs.run_1.preparedEncounter,
-        outboxEvents: [f.event, { ...f.event, eventId: mismatch.eventId, payload: { ...f.event.payload, eventId: mismatch.eventId, text: 'Original payload' } }],
+        outboxEvents: [{ ...f.event, payload: { report: f.event.payload.report, text: f.event.payload.text, requestId: f.event.payload.requestId, eventId: f.event.payload.eventId } }, { ...f.event, eventId: mismatch.eventId, payload: { ...f.event.payload, eventId: mismatch.eventId, text: 'Original payload' } }],
       },
     },
   };
