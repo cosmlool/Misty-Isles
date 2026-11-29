@@ -38,7 +38,7 @@ function fixture() {
 
 test('removes only delivered events with an exact immutable mirror in a terminal run', () => {
   const f = fixture();
-  const pending = { ...f.event, status: 'pending' as const, createdAt: 12 };
+  const pending = { ...f.event, eventId: 'dungeon:run_1:p1:pending', status: 'pending' as const, createdAt: 12 };
   const unmatched = { ...f.event, eventId: 'dungeon:run_1:p1:unmatched', status: 'delivered' as const, createdAt: 12, deliveredAt: 13 };
   const mismatch = { ...f.delivered, eventId: 'dungeon:run_1:p1:mismatch', payload: { ...f.delivered.payload, eventId: 'dungeon:run_1:p1:mismatch', text: 'Different payload' } };
   const runsWithMismatchMirror = {
