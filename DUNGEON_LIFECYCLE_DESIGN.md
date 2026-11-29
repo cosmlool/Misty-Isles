@@ -432,3 +432,7 @@ Assistant performed static source/test review only; local tests and CI were not 
 - No combat formulas, RNG order, drop allocation, rewards, balance, or player-facing rules changed.
 - Fix commits: `548ac82256882e170fc69bd9fd3ae25c05abe771` (outbox publication), `7333e3c80e00c551a6fb63af0a7a4701b46fdd2a` (resume test), `67bd94ff0f857dd74dd18eb555e993df3bf1931d` (source regression assertion).
 - Assistant performed source-level diagnosis and patch review only; did not run local tests or CI. PR #41 remains open and must be rechecked by the user on the latest exact HEAD after these commits.
+
+## 2026-11-29 — Resume validation correction
+
+An active run's participant HP is mutable across committed rounds, while `preparedEncounter` is immutable and records entry HP. On idempotent retry/resume, validate that the supplied prepared encounter exactly matches the committed snapshot and that the deterministic round plan is unchanged; do not compare frozen `hpBefore` with progressed current HP. On first preparation only, require `hpBefore` to equal the run's entry health and validate `hpAfter` against the frozen max health. This preserves retry safety without recalculating combat or changing damage distribution.
