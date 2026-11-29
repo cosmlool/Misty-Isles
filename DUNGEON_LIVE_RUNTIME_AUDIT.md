@@ -220,3 +220,33 @@ Added `server/test/dungeonPlayerSnapshot.test.ts` and registered it in the serve
 This reduces the risk of leaking partially calculated combat state into live in-memory players before durable commit. It does not yet expose resumable combat: the handler remains one-shot and active entry/round commits are still not wired. No combat formulas or reward rules were intentionally changed. CI must be checked on the new exact HEAD before integration.
 
 The user has also explicitly authorized immediate merge to `main` after required checks pass on the exact current SHA. Verify SHA/workflows/base/conflicts before merge and verify the resulting main commit afterward; never bypass CI.
+
+
+## 2026-11-29 — live lifecycle wiring
+
+- PR #40 was confirmed green on exact HEAD `e390d928024dcb9fa91ffba298b584de415d28de`: Server checks `46244098516` and Quality Gate `46244098595`, both success. It was merged into main as `b199ae6d02882dd004f224d16202da22e801dd7e`.
+- New working branch: `feature/dungeon-live-entry-integration-2026-11-29`.
+- The live handler now calls `commitPreparedDungeonRunLifecycle()` after the legacy formula/reward preparation has produced an immutable `PreparedDungeonEncounter` on detached Player copies.
+- The lifecycle performs atomic entry + prepared encounter, individual round commits, and terminal finalization/outbox. Complete player store is passed through each transaction.
+- Added authenticated resume action and client recovery button. Retry reuses persisted encounter and cursor; no combat/RNG/drop recalculation occurs after entry is committed.
+- Active-run lock prevents participant mutations before finalization. Progress callbacks sync online Player instances after every durable commit, protecting the committed store from autosave and shared writers. Disconnect handling avoids overwriting the frozen quest snapshot.
+- Removed the old one-shot legacy settlement commit helper and test. The adapter that converts existing legacy calculations into the immutable encounter remains in use; it is not a parallel persistence fallback.
+- Added `dungeonRunLifecycleRuntime.test.ts` and registered it. It covers success, unrelated player preservation, outbox creation, interruption after entry/first round, and idempotent resume.
+- Static reread completed. Assistant did not run local tests or CI; current HEAD requires user validation.
+- Next audit: validate full CI/E2E; add crash-boundary matrix for entry and terminal commits; verify disconnect/autosave and group roster handling; inspect intermediate round HP versus frozen terminal HP for lifesteal cases without changing combat formulas unless a test demonstrates a defect.
+
+
+## 2026-11-29 — CI failure analysis and correction
+
+- User-reported CI failure was inspected on exact failed HEAD `4fa4a3843180917931ece695370fa665f538d1c2` (PR #41). Both required workflows failed only in server test execution; browser smoke, client build, and data/docs quality jobs passed.
+- Root cause: `prepareCommittedDungeonEncounterFinalization()` finalized the persisted immutable encounter but did not pass its frozen `outboxEvents` into `prepareDungeonRunFinalization()`. The run became terminal with an empty result outbox. This caused the lifecycle outbox assertions to fail and live solo/group dungeon integration tests to wait until timeout for result notifications.
+- Corrected the finalizer to use explicitly supplied events when present, otherwise the immutable `encounter.outboxEvents`, so terminal run + participant snapshots + exact prepared result events are committed together through the same WAL transaction.
+- Corrected lifecycle resume test setup: before terminal commit, an outbox file is legitimately absent; the test now treats an absent file as an empty outbox rather than attempting to read a nonexistent file.
+- Updated the persistence-writer source regression assertion to accept the current explicit `day` argument in both `persistDungeonResultPlayers()` call sites. The previous regex was stale and failed despite correct production wiring.
+- No combat formulas, RNG order, drop allocation, rewards, balance, or player-facing rules changed.
+- Fix commits: `548ac82256882e170fc69bd9fd3ae25c05abe771` (outbox publication), `7333e3c80e00c551a6fb63af0a7a4701b46fdd2a` (resume test), `67bd94ff0f857dd74dd18eb555e993df3bf1931d` (source regression assertion).
+- Assistant performed source-level diagnosis and patch review only; did not run local tests or CI. PR #41 remains open and must be rechecked by the user on the latest exact HEAD after these commits.
+
+## 2026-11-29 — CI finding: retry after durable round
+
+The lifecycle resume regression exposed an invalid validation assumption: the current run participant HP advances after each durable round, but the prepared encounter retains entry HP. `prepareDungeonRunExecution()` now distinguishes first-time preparation from already-committed reuse. Existing snapshots are accepted only with exact encounter and round-plan parity; entry HP checks apply only before the first execution commit. No combat or reward logic changed.

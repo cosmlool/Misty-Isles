@@ -60,6 +60,20 @@ export function prepareDungeonRunExecution(input: {
     totalIncomingDamageByParticipant,
   });
 
+  if (current.preparedEncounter) {
+    // Participant health is intentionally mutable after each durable round.
+    // On resume, validate the frozen encounter identity/plan above, not its
+    // entry HP against the participant's already-advanced current HP.
+    if (JSON.stringify(current.preparedEncounter) !== JSON.stringify(encounter) ||
+        !samePlanDefinition(current.roundPlan, expectedPlan)) {
+      throw new Error('A different or incomplete execution plan is already committed for this dungeon run.');
+    }
+    return { run: current, runs, alreadyPrepared: true };
+  }
+
+  // Before the first execution commit, the prepared HP must exactly match the
+  // active run's entry snapshot. Once committed, this immutable snapshot is
+  // reused while current participant HP advances through durable rounds.
   for (const playerId of current.participantIds) {
     const participant = current.participants[playerId];
     const preparedParticipant = encounter.participants[playerId];
@@ -69,14 +83,6 @@ export function prepareDungeonRunExecution(input: {
         (playerSnapshot.id !== undefined && playerSnapshot.id !== playerId)) {
       throw new Error(`Prepared encounter participant snapshot is stale or exceeds the run bounds: ${playerId}.`);
     }
-  }
-
-  if (current.preparedEncounter) {
-    if (JSON.stringify(current.preparedEncounter) !== JSON.stringify(encounter) ||
-        !samePlanDefinition(current.roundPlan, expectedPlan)) {
-      throw new Error('A different or incomplete execution plan is already committed for this dungeon run.');
-    }
-    return { run: current, runs, alreadyPrepared: true };
   }
 
   if (current.roundIndex !== 0 || current.roundPlan) {

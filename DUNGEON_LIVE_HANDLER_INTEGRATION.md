@@ -197,3 +197,32 @@ Regression tests: `server/test/dungeonRequestRecovery.test.ts` — unknown reque
 - Added an `afterSync` test hook and regression tests for both legacy recovery paths, checking file-sync → directory-sync ordering and the final directory sync after journal removal.
 - These stores remain recovery-only in production; no new runtime writes were routed back to their legacy commit methods. Transaction contents, game data, economy rules, and player/clan state semantics were not changed.
 - Full CI on the resulting HEAD is pending. Do not treat this stage as complete until server tests/build and the full Quality Gate pass.
+
+
+## 2026-11-29 — production handler switched to resumable WAL lifecycle
+
+- The old one-shot terminal commit helper is no longer used by `Room.runExpeditionDungeon()`; its source/test were removed.
+- The existing combat/reward/drop/quest/report calculations still execute on detached Player snapshots and are converted into one immutable `PreparedDungeonEncounter`. No formulas, RNG call order, drop roll order, or recipient allocation logic were changed.
+- The prepared encounter is committed atomically with entry attempt/battle counters and an active run. Each deterministic round is committed separately. Terminal player snapshots and outbox events are applied only after the last round.
+- Added `commitPreparedDungeonRunLifecycle()` to coordinate start/round/finalization and support safe resume from the persisted active run. The same request cannot charge attempts twice.
+- Added authenticated `dungeonResume`, a client recovery card action, active-run participant mutation lock, and online snapshot synchronization after every WAL phase.
+- Room disconnect no longer persists expedition/lastSeen metadata over an active frozen dungeon snapshot.
+- Added/registers `dungeonRunLifecycleRuntime.test.ts` for full lifecycle and interrupted-round resume.
+- This is now a live durable resumable path, but it does not introduce manual round pacing; remaining rounds are committed sequentially within the initial or resume request.
+- Assistant did not run tests/CI. Validate the exact current branch HEAD before merge.
+
+
+## 2026-11-29 — CI failure analysis and correction
+
+- User-reported CI failure was inspected on exact failed HEAD `4fa4a3843180917931ece695370fa665f538d1c2` (PR #41). Both required workflows failed only in server test execution; browser smoke, client build, and data/docs quality jobs passed.
+- Root cause: `prepareCommittedDungeonEncounterFinalization()` finalized the persisted immutable encounter but did not pass its frozen `outboxEvents` into `prepareDungeonRunFinalization()`. The run became terminal with an empty result outbox. This caused the lifecycle outbox assertions to fail and live solo/group dungeon integration tests to wait until timeout for result notifications.
+- Corrected the finalizer to use explicitly supplied events when present, otherwise the immutable `encounter.outboxEvents`, so terminal run + participant snapshots + exact prepared result events are committed together through the same WAL transaction.
+- Corrected lifecycle resume test setup: before terminal commit, an outbox file is legitimately absent; the test now treats an absent file as an empty outbox rather than attempting to read a nonexistent file.
+- Updated the persistence-writer source regression assertion to accept the current explicit `day` argument in both `persistDungeonResultPlayers()` call sites. The previous regex was stale and failed despite correct production wiring.
+- No combat formulas, RNG order, drop allocation, rewards, balance, or player-facing rules changed.
+- Fix commits: `548ac82256882e170fc69bd9fd3ae25c05abe771` (outbox publication), `7333e3c80e00c551a6fb63af0a7a4701b46fdd2a` (resume test), `67bd94ff0f857dd74dd18eb555e993df3bf1931d` (source regression assertion).
+- Assistant performed source-level diagnosis and patch review only; did not run local tests or CI. PR #41 remains open and must be rechecked by the user on the latest exact HEAD after these commits.
+
+## 2026-11-29 — Resume retry validation fix
+
+When `commitPreparedDungeonRunLifecycle()` resumes an active run, the current participant health may already include one or more committed round results. The immutable prepared encounter must therefore be reused by exact snapshot/plan identity, not revalidated against mutable current HP. First entry still requires prepared `hpBefore` to match the run's original participant health. This rule is implemented in `dungeonRunExecutionPreparation.ts`; the lifecycle interruption/resume test covers the behavior.

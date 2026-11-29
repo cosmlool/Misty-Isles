@@ -3708,3 +3708,45 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - Коммиты исправления: `d1e9414b6baffac5e928f2b75d408e0312b9f276`; тест: `fb7574730283f4faf693a010217d6186c7e826cd`.
 - Исходники и тест статически перечитаны после записи. Локальные тесты и CI для новой ветки не запускались; результат CI не заявляется.
 - Следующий шаг после проверки CI этой ветки: продолжить подключение production resumable dungeon flow — атомарный active-entry commit, authenticated resume/advance, per-round WAL commits, terminal-only reward/outbox finalization; удалить one-shot runtime после полного переключения. До этого не включать частичный live path и не менять combat formulas/RNG order.
+
+
+## 2026-11-29 — live resumable dungeon lifecycle connected; CI required
+
+- Пользователь сообщил об успешном CI PR #40. GitHub подтвердил оба обязательных workflow на точном HEAD `e390d928024dcb9fa91ffba298b584de415d28de`: Server checks run `46244098516` и Misty Isles Quality Gate run `46244098595`, оба `completed/success`.
+- PR #40 был `mergeable=true`, base SHA `25db1e934173a5515716ee83a453c95ed43827f9`, review threads/reviews отсутствовали. Squash merge выполнен по пользовательскому разрешению.
+- Merge commit и проверенный HEAD `main`: `b199ae6d02882dd004f224d16202da22e801dd7e`.
+- Создана рабочая ветка от этого main: `feature/dungeon-live-entry-integration-2026-11-29`.
+- Live handler переведён с однотранзакционного legacy terminal settlement на `commitPreparedDungeonRunLifecycle()`: (1) атомарный WAL entry commit attempts/battles + active run + immutable prepared encounter; (2) отдельный WAL commit каждого запланированного раунда; (3) terminal-only finalization frozen player snapshots + outbox.
+- Подготовка полного encounter по-прежнему использует существующие legacy combat/reward/drop/report/quest формулы на detached Player copies. RNG call order, loot recipient allocation и игровые коэффициенты намеренно не менялись. Online Player snapshots остаются нетронутыми до durable entry commit.
+- Новый `server/src/dungeonRunLifecycleRuntime.ts` безопасно повторно входит в уже сохранённый active run: существующий request/run распознаётся, entry не списывается повторно, уже сохранённые раунды пропускаются, завершаются только unresolved rounds и terminal finalization.
+- Добавлен `server/test/dungeonRunLifecycleRuntime.test.ts` и регистрация в server test script. Тесты покрывают полный WAL lifecycle, сохранность unrelated player record, terminal outbox, interruption после entry + первого раунда и resume без повторного списания attempts/battles.
+- В production подключены authenticated `dungeonResume` и client-кнопка «Продолжить сохранённый забег» в recovery card. При reconnect сервер отдаёт durable recovery view.
+- Пока у участника есть active prepared run, middleware блокирует игровые действия, кроме resume/read-only сообщений. Это не даёт другим действиям затереть frozen settlement snapshot.
+- После каждого durable entry/round/terminal commit lifecycle callback синхронизирует соответствующие online Player snapshots. Это необходимо, чтобы autosave/room leave/общие writers не перезаписывали уже committed attempts/HP старыми объектами.
+- `recoverPlayerStateBeforeMutation()` обновляет active-run cache из durable `dungeon_runs.json`; disconnect не сохраняет поверх active run устаревшие expedition/lastSeen metadata.
+- Удалены больше не используемые одношаговый `dungeonLegacySettlementCommitRuntime.ts` и его тест; live handler не держит параллельный legacy terminal fallback.
+- Текущий production flow рассчитывает immutable encounter целиком до entry commit; раунды затем фиксируются по одному. Если процесс остановится до entry commit, попытка не списана; после entry commit восстановление продолжает сохранённый план без новых бросков/наград.
+- Статически перечитаны runtime, production handler, client action/card, package test script и regression test. Ассистент не запускал локальные тесты или CI. Новый HEAD требует проверки пользователем.
+- Следующий шаг после CI: разбирать любые реальные failures; затем расширить crash/recovery regression matrix на отказ entry/terminal boundaries и group participant disconnect/autosave. Отдельно проверить промежуточный HP-план при lifesteal против frozen terminal HP; не менять формулы/баланс без доказанной причины.
+
+
+## 2026-11-29 — CI failure analysis and correction
+
+- User-reported CI failure was inspected on exact failed HEAD `4fa4a3843180917931ece695370fa665f538d1c2` (PR #41). Both required workflows failed only in server test execution; browser smoke, client build, and data/docs quality jobs passed.
+- Root cause: `prepareCommittedDungeonEncounterFinalization()` finalized the persisted immutable encounter but did not pass its frozen `outboxEvents` into `prepareDungeonRunFinalization()`. The run became terminal with an empty result outbox. This caused the lifecycle outbox assertions to fail and live solo/group dungeon integration tests to wait until timeout for result notifications.
+- Corrected the finalizer to use explicitly supplied events when present, otherwise the immutable `encounter.outboxEvents`, so terminal run + participant snapshots + exact prepared result events are committed together through the same WAL transaction.
+- Corrected lifecycle resume test setup: before terminal commit, an outbox file is legitimately absent; the test now treats an absent file as an empty outbox rather than attempting to read a nonexistent file.
+- Updated the persistence-writer source regression assertion to accept the current explicit `day` argument in both `persistDungeonResultPlayers()` call sites. The previous regex was stale and failed despite correct production wiring.
+- No combat formulas, RNG order, drop allocation, rewards, balance, or player-facing rules changed.
+- Fix commits: `548ac82256882e170fc69bd9fd3ae25c05abe771` (outbox publication), `7333e3c80e00c551a6fb63af0a7a4701b46fdd2a` (resume test), `67bd94ff0f857dd74dd18eb555e993df3bf1931d` (source regression assertion).
+- Assistant performed source-level diagnosis and patch review only; did not run local tests or CI. PR #41 remains open and must be rechecked by the user on the latest exact HEAD after these commits.
+
+## 2026-11-29 — CI correction: resumable dungeon retry validation
+
+- CI failed on PR #41 HEAD `5cc97e36af38def1c1a9486804cd9af0b5d71cd6`. Both required workflows failed in server tests: 545/547 passed. Client build, browser smoke tests and data/docs audit passed; server build was skipped after test failure.
+- `dungeonRunLifecycleRuntime.test.ts` exposed a real resume defect: `prepareDungeonRunExecution()` compared the immutable encounter's entry `hpBefore` with mutable participant health after a durable round. The prepared encounter must remain frozen while the run's current HP advances.
+- Fixed `dungeonRunExecutionPreparation.ts`: if an encounter is already committed, retry now verifies exact prepared-encounter identity and round-plan parity, then reuses it without comparing entry HP against progressed HP. Exact entry-HP validation remains mandatory before the first execution commit.
+- `playerPersistenceWriters.test.ts` contained a stale regex for a removed rollback implementation. Updated it to assert the current WAL-aware behavior: pending journal recovery is attempted first and live players are reconciled from durable snapshots; if the journal remains pending, the original error is rethrown without applying stale rollback snapshots.
+- No combat formulas, RNG order, damage schedule, rewards, loot, balance, or client protocol changed.
+- Fix commits: `9f79ce5e20d5b29a765fa68ee2fc979109f05f15` (resume validation), `07582d51595e16edfc69d85f3432fc69fce62fd1` (persistence regression assertion).
+- Assistant did not run local tests or CI. Recheck both required workflows on the latest exact PR HEAD before continuing or merging. PR #41 remains open/not merged.
