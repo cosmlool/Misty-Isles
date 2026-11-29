@@ -31,7 +31,7 @@ import { createSharedStateRuntime } from './sharedStateRuntime.js';
 import { createDungeonRunRecord, validateDungeonRunStore, type DungeonRunRecord, type DungeonRunStore } from './dungeonRunState.js';
 import { resolveLegacyDungeonRequestReplay } from './dungeonLegacyRequestReplay.js';
 import { assertNoOverlappingActiveDungeonRuns, canApplyPassiveHealthRegeneration, createDungeonRunRecoveryView, findActiveDungeonRunForParticipant, findActiveDungeonRunForParticipants } from './dungeonRunRecovery.js';
-import { markDungeonResultEventDelivered, type DungeonResultOutbox } from './dungeonRunFinalizationRuntime.js';
+import { compactDeliveredDungeonResultOutbox, markDungeonResultEventDelivered, type DungeonResultOutbox } from './dungeonRunFinalizationRuntime.js';
 import { dispatchPendingDungeonResultEvents, validateDungeonResultDeliveryOutbox } from './dungeonResultOutboxDelivery.js';
 import { calculateDungeonCombatPlan } from './dungeonCombatMath.js';
 import { prepareLegacyDungeonSettlement } from './dungeonLegacySettlementAdapter.js';
@@ -1320,7 +1320,15 @@ function loadDungeonResultOutbox():DungeonResultOutbox {
   return validateDungeonResultDeliveryOutbox(parsed);
 }
 function dispatchDungeonResultsToClient(playerId:string,client:Client){
-  return dispatchPendingDungeonResultEvents({playerId,outbox:loadDungeonResultOutbox(),send:(type,payload)=>client.send(type,payload),acknowledge:(eventId)=>markDungeonResultEventDelivered({runtime:sharedStateRuntime,outbox:loadDungeonResultOutbox(),eventId,now:Date.now()})});
+  return dispatchPendingDungeonResultEvents({
+    playerId,
+    outbox:loadDungeonResultOutbox(),
+    send:(type,payload)=>client.send(type,payload),
+    acknowledge:(eventId)=>{
+      markDungeonResultEventDelivered({runtime:sharedStateRuntime,outbox:loadDungeonResultOutbox(),eventId,now:Date.now()});
+      compactDeliveredDungeonResultOutbox({runtime:sharedStateRuntime,outbox:loadDungeonResultOutbox(),runs:loadDungeonRunStore()});
+    },
+  });
 }
 function loadDungeonRunStore():DungeonRunStore {
   if(!existsSync(DUNGEON_RUN_FILE))return {};
