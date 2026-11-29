@@ -1,4 +1,4 @@
-import { validateDungeonResultDeliveryOutbox } from './dungeonResultOutboxDelivery.js';
+import { compactMirroredDeliveredDungeonResultEvents, validateDungeonResultDeliveryOutbox } from './dungeonResultOutboxDelivery.js';
 import {
   finishDungeonRun,
   validateDungeonRunStore,
@@ -203,5 +203,32 @@ export function markDungeonResultEventDelivered(input: {
       [input.eventId]: { ...current, status: 'delivered' as const, deliveredAt: input.now },
     };
     return { files: { dungeonOutbox: next }, result: next };
+  });
+}
+
+
+/**
+ * Compacts acknowledged outbox copies only when a terminal run retains an
+ * exact immutable mirror. The run store is never modified, preserving its
+ * request-ID idempotency history. Outbox replacement is committed through the
+ * shared WAL; callers must reload snapshots after recovery.
+ */
+export function compactDeliveredDungeonResultOutbox(input: {
+  runtime: DungeonFinalizationRuntime;
+  outbox: DungeonResultOutbox;
+  runs: DungeonRunStore;
+}): { outbox: DungeonResultOutbox; removedEventIds: string[] } {
+  const outbox = validateDungeonResultDeliveryOutbox(input.outbox);
+  const runs = validateDungeonRunStore(input.runs);
+  return input.runtime.transactWithRecovery(recovery => {
+    if (recovery.recovered) {
+      throw new Error('Shared state was recovered during dungeon outbox compaction; reload run and outbox snapshots before retrying.');
+    }
+    const compacted = compactMirroredDeliveredDungeonResultEvents({ outbox, runs });
+    return {
+      files: { dungeonOutbox: compacted.outbox },
+      result: compacted,
+      skipWrite: compacted.removedEventIds.length === 0,
+    };
   });
 }
