@@ -4598,3 +4598,14 @@ Quality Gate 43931230374 failed because the new dungeon test file contained a li
 - PR #46 records the PR #45 merge checkpoint in the continuity, technical, audit, and live dungeon runtime journals.
 - PR #47 adds test-only coverage that executes the existing lifesteal + healing multiplier + buffer HP formula and verifies terminal finalization uses the frozen prepared encounter/player snapshot rather than mutable live player values. The test asserts the formula result; no combat or healing formula was changed.
 - Current main includes PR #45, #46, and #47. Next audit focus: group member disconnect/reconnect while a durable dungeon run is active, including offline participant snapshot persistence and result delivery after reconnect. Existing group runtime coverage currently tests member disconnect before dungeon entry, not during an active run.
+
+
+## 2026-11-29 — PR #48 and PR #49 merged; result delivery audit
+
+- User confirmed CI passed. PR #48 exact HEAD `8a305aae8d2d1b68b62e47b4b2cbce138e4d9679`: Quality Gate runs `46265784757` and `46265777333` both successful; squash merge `9a56e5f79c434e171ad359da8fb816c8f12f014d`.
+- PR #49 exact HEAD `36a9449f64146dc66b95661ff3bff0bea35b14b0`: Server checks `46265822326`, Quality Gate `46265822280` and `46265813600` all successful; squash merge `8001a96d40c99a8132e65e98e07841dd5de9ec70`.
+- Reviewed disconnect handling: active dungeon participant snapshots are persisted without overwriting the frozen run HP; the active group membership is retained; reconnect restores the participant's active-run view. Outbox delivery is attempted at reconnect and after result commit.
+- Reviewed durable result delivery: send-before-ack is intentional at-least-once delivery; unacknowledged sends replay after restart, acknowledged events do not resend, and event delivery is scoped by player ID. Existing recovery tests cover WAL crash between player/outbox writes and real process interruption after transport send.
+- Added a test in PR #50 to exercise sequential reconnect delivery for both group members, proving one player's acknowledgement does not consume the other player's pending result and both are idempotent after acknowledgement.
+- No runtime code or combat formulas changed in this checkpoint.
+- Next: verify CI for PR #50; then continue final audit of autosave/leave/reconnect ownership and any remaining lifecycle boundaries.
