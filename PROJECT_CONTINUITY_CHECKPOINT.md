@@ -3886,3 +3886,11 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - Continued the dungeon/outbox consistency audit and found one remaining validation gap: finalization copied an existing outbox after checking only that it was an object, while full event validation happened later during dispatch/acknowledgement. A malformed delivered event could therefore be preserved in a newly committed outbox and block result delivery.
 - PR #57 adds full outbox validation before finalization and when loading `dungeon_outbox.json`, with a regression proving malformed existing entries abort before player/run/outbox targets are written. Await CI; do not merge until required workflows pass on the exact PR HEAD.
 - Next: after PR #57 CI and merge, continue auditing consistency between terminal dungeon records, participant snapshots, and per-player outbox event identities/payloads.
+
+## 2026-11-29 — PR #57 merged; terminal dungeon result consistency audit
+
+- PR #57 passed all three required CI runs on exact HEAD `77362255bce0d5c2fe2841804d07ef6ff127b3ad`: Quality Gate pull-request run `46272337275`, Server checks run `46272337193`, and Quality Gate push run `46272330497`; all completed successfully.
+- PR #57 squash-merged into main as `da9af1af965eac08aa09ca4625394036ea510e12`. Existing dungeon result outbox records are now fully validated before finalization copies them, and `dungeon_outbox.json` is validated on load.
+- Continued the cross-file audit and found that `validateDungeonRunStore` accepted impossible terminal combinations: `completed` with `leader_afk/leader_dead`, `aborted` with `win/loss`, and an `active` run carrying a terminal result. It also did not compare a completed run's terminal outcome with the frozen prepared encounter's `combat.win`.
+- PR #58 adds fail-closed validation for these status/outcome invariants and regression tests for each mismatch. This is persistence validation only; no gameplay, combat, reward, RNG, loot, balance, or client protocol changes.
+- Next: wait for CI on the exact PR #58 HEAD; after the user confirms CI passed, independently verify all required checks before merge. Then continue the cross-file audit for consistency between terminal participant settlement snapshots and the final durable player records.
