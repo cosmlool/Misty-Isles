@@ -340,6 +340,35 @@ test('finalization recovers after every shared-WAL write boundary', () => {
 });
 
 
+test('dungeon finalization rejects a malformed existing outbox before writing snapshots', () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'misty-dungeon-finalize-invalid-outbox-'));
+  const files = { players: join(dataDir, 'players.json'), dungeonRuns: join(dataDir, 'dungeon_runs.json'), dungeonOutbox: join(dataDir, 'dungeon_outbox.json') };
+  try {
+    const run = createRun();
+    const runtime = runtimeFor(createSharedStateTransactionStore({ dataDir, files }));
+    const malformed = {
+      'dungeon:old_run:p2:combatResult': {
+        eventId: 'dungeon:old_run:p2:combatResult', runId: 'old_run', playerId: 'p2',
+        messageType: 'combatResult', payload: { requestId: 'old_req' }, status: 'delivered', createdAt: 1,
+      },
+    } as any;
+    assert.throws(() => commitDungeonRunFinalization({
+      runtime, runId: run.runId, expectedRoundIndex: 2, expectedUpdatedAt: 200,
+      outcome: 'win', players: players(), runs: { [run.runId]: run }, outbox: malformed, now: 300,
+      events: [{
+        eventId: `dungeon:${run.runId}:p1:combatResult`,
+        runId: run.runId, playerId: 'p1', messageType: 'combatResult',
+        payload: { requestId: run.requestId, text: 'Dungeon complete' },
+      }],
+    }), /delivery timestamp/);
+    assert.equal(existsSync(files.players), false);
+    assert.equal(existsSync(files.dungeonRuns), false);
+    assert.equal(existsSync(files.dungeonOutbox), false);
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
 test('outbox acknowledgement rejects malformed event records instead of persisting them', () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'misty-dungeon-outbox-ack-invalid-'));
   const files = { players: join(dataDir, 'players.json'), dungeonRuns: join(dataDir, 'dungeon_runs.json'), dungeonOutbox: join(dataDir, 'dungeon_outbox.json') };

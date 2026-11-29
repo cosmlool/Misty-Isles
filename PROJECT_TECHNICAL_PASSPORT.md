@@ -276,3 +276,14 @@ CI — окончательная проверка изменения. Пуст�
 - Added integration coverage for active durable dungeon run across authenticated graceful shutdown and server restart. Assertions cover unchanged participant HP, unchanged paid-entry count, active durable run retained at the same round index, and successful recovery delivery after reconnect.
 - Runtime code unchanged. No combat/reward/RNG/loot/balance/protocol changes.
 - Next audit focus: shared-WAL target manifest and snapshot validation, journal version/shape fail-closed behavior, recovery order/idempotency, and target coverage for dungeonRuns/outbox.
+
+
+## 2026-11-29 — PR #56 merged; shared-WAL target shape validation
+
+- User confirmed CI passed. GitHub independently verified Server checks run `46270968132`, Misty Isles Quality Gate pull-request run `46270968111`, and push Quality Gate run `46270962751`; all succeeded on exact PR #56 HEAD `edd824bcec64099f785ad424845b3bc8993cc8f0`.
+- PR #56 squash-merged successfully; merge commit `50e2935510254adb9c0029cd472154d43c2623c2`.
+- Shared WAL now validates each configured target's expected top-level JSON shape before publishing/replaying: object stores cannot be arrays/null and array stores cannot be objects. Regression tests prove malformed journal payloads fail closed, retain the journal, and do not write targets; malformed new snapshots are rejected too.
+- No gameplay, combat, reward, RNG, loot, balance, or client protocol changes.
+- Outbox boundary review found that `prepareDungeonRunFinalization` previously checked only the top-level outbox object before cloning it; event-shape validation occurred on dispatch/ack paths. `loadDungeonResultOutbox` also returned a type cast after only top-level object validation.
+- PR #57 changes both boundaries to call `validateDungeonResultDeliveryOutbox`; finalization rejects malformed existing records before committing player snapshots, terminal run state, or outbox updates. A regression test asserts all three files remain unwritten on rejection. Await CI; no gameplay or protocol behavior intended to change for valid data.
+- Next: verify and merge PR #57 after green CI, then audit cross-file invariants linking terminal runs, participant results, and outbox event IDs/payloads.

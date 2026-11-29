@@ -32,7 +32,7 @@ import { createDungeonRunRecord, validateDungeonRunStore, type DungeonRunRecord,
 import { resolveLegacyDungeonRequestReplay } from './dungeonLegacyRequestReplay.js';
 import { assertNoOverlappingActiveDungeonRuns, canApplyPassiveHealthRegeneration, createDungeonRunRecoveryView, findActiveDungeonRunForParticipant, findActiveDungeonRunForParticipants } from './dungeonRunRecovery.js';
 import { markDungeonResultEventDelivered, type DungeonResultOutbox } from './dungeonRunFinalizationRuntime.js';
-import { dispatchPendingDungeonResultEvents } from './dungeonResultOutboxDelivery.js';
+import { dispatchPendingDungeonResultEvents, validateDungeonResultDeliveryOutbox } from './dungeonResultOutboxDelivery.js';
 import { calculateDungeonCombatPlan } from './dungeonCombatMath.js';
 import { prepareLegacyDungeonSettlement } from './dungeonLegacySettlementAdapter.js';
 import { commitPreparedDungeonRunLifecycle } from './dungeonRunLifecycleRuntime.js';
@@ -1317,8 +1317,7 @@ return {files:{players:all},result:{history:savedCombatHistory,resultPayload,win
 function loadDungeonResultOutbox():DungeonResultOutbox {
   if(!existsSync(DUNGEON_OUTBOX_FILE))return {};
   const parsed:unknown=JSON.parse(readFileSync(DUNGEON_OUTBOX_FILE,'utf8'));
-  if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error('dungeon_outbox.json must contain an object keyed by event ID.');
-  return parsed as DungeonResultOutbox;
+  return validateDungeonResultDeliveryOutbox(parsed);
 }
 function dispatchDungeonResultsToClient(playerId:string,client:Client){
   return dispatchPendingDungeonResultEvents({playerId,outbox:loadDungeonResultOutbox(),send:(type,payload)=>client.send(type,payload),acknowledge:(eventId)=>markDungeonResultEventDelivered({runtime:sharedStateRuntime,outbox:loadDungeonResultOutbox(),eventId,now:Date.now()})});

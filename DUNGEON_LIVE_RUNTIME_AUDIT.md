@@ -342,3 +342,14 @@ The lifecycle resume regression exposed an invalid validation assumption: the cu
 - The new test seeds a durable active run and matching player snapshot, joins the player, performs authenticated graceful shutdown, verifies persisted HP/entry count/run status/round index, restarts on the same data directory, and verifies the active-run recovery event is delivered with no duplicate entry charge.
 - Active-run shutdown/restart coverage gap is closed. No runtime, combat, reward, RNG, loot, balance, or protocol changes.
 - Next: audit shared-WAL recovery consistency for active dungeon records and per-player result outbox entries; confirm the target manifest, validation, fail-closed handling, and idempotent replay invariants.
+
+
+## 2026-11-29 — PR #56 merged; shared-WAL target shape validation
+
+- User confirmed CI passed. GitHub independently verified Server checks run `46270968132`, Misty Isles Quality Gate pull-request run `46270968111`, and push Quality Gate run `46270962751`; all succeeded on exact PR #56 HEAD `edd824bcec64099f785ad424845b3bc8993cc8f0`.
+- PR #56 squash-merged successfully; merge commit `50e2935510254adb9c0029cd472154d43c2623c2`.
+- Shared WAL now validates each configured target's expected top-level JSON shape before publishing/replaying: object stores cannot be arrays/null and array stores cannot be objects. Regression tests prove malformed journal payloads fail closed, retain the journal, and do not write targets; malformed new snapshots are rejected too.
+- No gameplay, combat, reward, RNG, loot, balance, or client protocol changes.
+- Follow-up outbox audit: the finalization helper previously copied any object-shaped outbox without validating its individual events; disk loading also returned a type cast after checking only the outer object. A malformed delivered record (for example, missing `deliveredAt`) could survive into a new finalization transaction and later prevent dispatch validation.
+- PR #57 adds validation on both boundaries and a regression ensuring malformed prior events cause finalization to fail before any player, dungeon-run, or outbox file is written. Await exact-HEAD CI.
+- Next: after PR #57 is green and merged, inspect cross-file consistency of terminal run snapshots, participant settlements, and event identity/payload mapping. Preserve combat/reward/RNG/loot/balance/protocol.
