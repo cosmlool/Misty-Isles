@@ -4688,3 +4688,13 @@ Quality Gate 43931230374 failed because the new dungeon test file contained a li
 - Confirmed the prepared event ID and explicit legacy request replay use the same deterministic identity derived from request ID and player ID. Client persistent history is namespaced per player and bounded to 500 event IDs, with a session-level fallback if browser storage is unavailable.
 - Existing unit and runtime tests cover the relevant failure/reconnect cases. No reproducible defect or missing runtime correction was established; no production code changed.
 - Open audit item: delivered outbox entries and terminal dungeon runs appear to be append-only. Inspect all readers, replay dependencies, and recovery semantics before defining safe pruning/retention. No cleanup policy is approved or implemented by this audit.
+
+
+## 2026-11-29 — Dungeon persistence retention audit
+
+- Inspected dungeon run/outbox schemas, startup restore, shared WAL, terminal finalization, request replay, and immutable prepared encounter snapshots on main `4b5c97e343f270eef77ed7bcb03202482dfcfa34`.
+- Confirmed no current pruning/compaction path for `dungeon_runs.json` or `dungeon_outbox.json`.
+- Terminal run records are permanent request-ID idempotency markers: start preparation scans all durable runs and rejects an already-used request ID before charging attempts. Legacy player request history is capped at five entries, so it is not a sufficient replacement tombstone. Do not delete terminal runs until a separate permanent tombstone design exists.
+- Prepared encounter snapshots preserve frozen rewards/player snapshots/reports/outbox events and are used for durable recovery. Their removal is not currently safe.
+- Delivered outbox payloads are duplicated in the terminal prepared encounter. Candidate safe pruning: only after delivery acknowledgement and only when a terminal run contains an exact matching immutable event, atomically in the shared WAL. No such pruning exists yet; pending or unmatched entries must never be pruned.
+- No runtime changes or data deletion were made. Next: implement and test narrowly scoped delivered-outbox compaction; separately design permanent tombstones before considering terminal-run payload compaction.
