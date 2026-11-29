@@ -4514,3 +4514,11 @@ Quality Gate 43931230374 failed because the new dungeon test file contained a li
 - No combat formulas, RNG order, drop allocation, rewards, balance, or player-facing rules changed.
 - Fix commits: `548ac82256882e170fc69bd9fd3ae25c05abe771` (outbox publication), `7333e3c80e00c551a6fb63af0a7a4701b46fdd2a` (resume test), `67bd94ff0f857dd74dd18eb555e993df3bf1931d` (source regression assertion).
 - Assistant performed source-level diagnosis and patch review only; did not run local tests or CI. PR #41 remains open and must be rechecked by the user on the latest exact HEAD after these commits.
+
+## 2026-11-29 — CI failure correction: resumable dungeon retry
+
+- Failed PR #41 HEAD `5cc97e36af38def1c1a9486804cd9af0b5d71cd6`: 545/547 server tests passed. Only failures were lifecycle resume validation and an outdated persistence-writer source assertion; client build, browser smoke, and data/docs audit passed.
+- Production defect: `prepareDungeonRunExecution()` compared frozen encounter entry HP to mutable current participant HP even when the encounter was already committed and one or more durable rounds had advanced.
+- Corrected validation order: an existing prepared encounter is accepted only when its immutable snapshot and deterministic round plan exactly match; current HP may legitimately have advanced. First-time preparation still requires exact entry HP parity and bounds.
+- Updated the source regression test to assert current WAL-aware recovery semantics instead of a removed legacy rollback sequence.
+- No balance, combat, RNG, loot, reward, or protocol changes. No local tests/CI run by assistant; new HEAD awaits user CI.
