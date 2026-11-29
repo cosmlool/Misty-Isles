@@ -3931,3 +3931,14 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - `preparedEncounter` retains frozen player snapshots, reports, rewards and exact participant outbox events; recovery/finalization relies on this immutable record. Do not delete/strip terminal run records under the current schema.
 - Delivered outbox events are mirrored in the terminal prepared encounter. Future safe pruning candidate: atomically remove only delivered entries whose event ID, player ID, message type and full payload exactly match the immutable event in a terminal run. Keep pending/unmatched events. Current code does not prune them.
 - No runtime/gameplay changes or data deletion. Next: implement/test verified delivered-outbox compaction under shared WAL; design permanent request-ID tombstones before any terminal-run compaction.
+
+
+## 2026-11-29 — PR #62 CI correction and delivery diagnosis in progress
+
+- User chose to pause merging into `main`; PR #62 remains isolated on `feat/dungeon-delivered-outbox-compaction-2026-11-29`. Do not merge while CI is red or pending.
+- Rechecked the failing Server CI on HEAD `6c1aa636e2451a4671fe56587084777410ca8cd1`: 557/559 tests passed. The delivered-outbox unit test failed because its `pending` fixture reused the delivered event's `eventId`; the object literal overwrote the delivered record before compaction was tested.
+- Corrected the fixture to use a distinct pending ID. Commit: `b584027442eafe90616f0eb9a2e75b7c55818092`.
+- The group dungeon integration test still exposed a real persisted `pending` result event for the loss-group member. The event was received by the client, but the test's child server used `stdio: 'ignore'`, hiding the server-side delivery/acknowledgement error logs.
+- Added test-only stderr capture so a repeated failure includes the hidden server error. Commit: `df691c764669e9c6342ae135663f56b5ac5a0c8d`.
+- CI for the diagnostic commit is running; logs were not yet available at checkpoint time. No production delivery behavior was changed by these two follow-up commits. No changes were made to gameplay, formulas, rewards, RNG, loot, balance, or client protocol.
+- Next: inspect the diagnostic CI result/logs, establish why the group member's acknowledgement remains pending, correct only the demonstrated cause, rerun CI on the exact latest PR HEAD, and keep `main` unchanged until separately authorized.
