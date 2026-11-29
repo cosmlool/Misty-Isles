@@ -4645,3 +4645,13 @@ Quality Gate 43931230374 failed because the new dungeon test file contained a li
 - Combined integration test now proves active dungeon/player snapshot consistency across graceful shutdown and restart, including no duplicate entry charge and recovery view after reconnect.
 - No reproducible runtime defect; test-only change.
 - Next: finish shared-WAL consistency audit, especially complete target manifest and payload validation for dungeon run/outbox snapshots, corrupt journal fail-closed behavior, and idempotent replay boundaries. Preserve game rules and client protocol.
+
+
+## 2026-11-29 — PR #56 merged; shared-WAL target shape validation
+
+- User confirmed CI passed. GitHub independently verified Server checks run `46270968132`, Misty Isles Quality Gate pull-request run `46270968111`, and push Quality Gate run `46270962751`; all succeeded on exact PR #56 HEAD `edd824bcec64099f785ad424845b3bc8993cc8f0`.
+- PR #56 squash-merged successfully; merge commit `50e2935510254adb9c0029cd472154d43c2623c2`.
+- Shared WAL now validates each configured target's expected top-level JSON shape before publishing/replaying: object stores cannot be arrays/null and array stores cannot be objects. Regression tests prove malformed journal payloads fail closed, retain the journal, and do not write targets; malformed new snapshots are rejected too.
+- No gameplay, combat, reward, RNG, loot, balance, or client protocol changes.
+- PR #57 is open for a follow-up persistence guard: validate every existing outbox event before finalization copies it, and validate disk outbox content at load time. Added a test that malformed existing event data blocks finalization without writing any target. Await CI on exact PR HEAD.
+- Next: verify PR #57 CI and merge, then continue checking terminal run / participant snapshot / outbox identity consistency.

@@ -3875,3 +3875,14 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - PR #54 adds a real server integration test that starts with an active durable dungeon run and its player snapshot, joins the player, requests authenticated graceful shutdown, verifies the active run and HP/entry count remain unchanged on disk, restarts against the same data directory, and verifies reconnect receives the same active-run recovery state without charging the entry again.
 - The combined active-dungeon + graceful-shutdown + restart coverage gap is now closed. This was test-only; no runtime behavior, combat formulas, RNG, rewards, loot, balance, or client protocol changed.
 - Next: continue the shared-WAL durability audit, concentrating on the consistency contract between the WAL journal and every registered target (including dungeon runs and result outbox), malformed/unsupported journal handling, and recovery idempotency at each target boundary. Inspect current source/tests first and add coverage only for a real uncovered boundary or a reproducible defect.
+
+
+## 2026-11-29 — PR #56 merged; shared-WAL target shape validation
+
+- User confirmed CI passed. GitHub independently verified Server checks run `46270968132`, Misty Isles Quality Gate pull-request run `46270968111`, and push Quality Gate run `46270962751`; all succeeded on exact PR #56 HEAD `edd824bcec64099f785ad424845b3bc8993cc8f0`.
+- PR #56 squash-merged successfully; merge commit `50e2935510254adb9c0029cd472154d43c2623c2`.
+- Shared WAL now validates each configured target's expected top-level JSON shape before publishing/replaying: object stores cannot be arrays/null and array stores cannot be objects. Regression tests prove malformed journal payloads fail closed, retain the journal, and do not write targets; malformed new snapshots are rejected too.
+- No gameplay, combat, reward, RNG, loot, balance, or client protocol changes.
+- Continued the dungeon/outbox consistency audit and found one remaining validation gap: finalization copied an existing outbox after checking only that it was an object, while full event validation happened later during dispatch/acknowledgement. A malformed delivered event could therefore be preserved in a newly committed outbox and block result delivery.
+- PR #57 adds full outbox validation before finalization and when loading `dungeon_outbox.json`, with a regression proving malformed existing entries abort before player/run/outbox targets are written. Await CI; do not merge until required workflows pass on the exact PR HEAD.
+- Next: after PR #57 CI and merge, continue auditing consistency between terminal dungeon records, participant snapshots, and per-player outbox event identities/payloads.
