@@ -51,7 +51,9 @@ export function prepareCommittedDungeonEncounterFinalization(input: {
     runs,
     now: input.now,
     outbox: input.outbox,
-    events: input.events,
+    // Result events are part of the immutable prepared encounter. Finalization
+    // must publish those exact events in the same WAL commit as the terminal run.
+    events: input.events || encounter.outboxEvents,
   });
   return { ...prepared, encounter };
 }
@@ -73,7 +75,7 @@ export function commitCommittedDungeonEncounterFinalization(input: {
   runtime: CommittedEncounterFinalizationRuntime;
   runId: string;
   runs: DungeonRunStore;
-  /** Complete current players store; frozen participant snapshots override only their own records. */
+  /** Complete current players store; frozen encounter snapshots override only their own records. */
   players: Record<string, Record<string, unknown>>;
   now: number;
   outbox?: DungeonResultOutbox;
