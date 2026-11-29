@@ -3817,3 +3817,12 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - Integrated the active-dungeon passive HP regeneration guard, its regression test, and the checkpoint/audit documentation. Active-run HP remains authoritative in the durable dungeon run until terminal settlement; players outside active runs and terminal-run participants retain normal passive regeneration.
 - No combat formulas, lifesteal, damage schedules, rewards, RNG, loot, or client protocol were changed.
 - Next: continue auditing group disconnect/autosave and compare intermediate round HP with frozen terminal HP for lifesteal/buffer cases. Preserve formulas unless a reproducible defect is established.
+
+
+## 2026-11-29 — PR #46 and PR #47 merged after green CI
+
+- User confirmed CI passed. GitHub independently verified both required Quality Gate runs on PR #46 exact HEAD `092f2c7ca9fabfb104aecb724245aac41b1be661`: runs `46265041656` and `46265034839`, both successful. PR #46 squash merge commit: `0faee41cde91fc41c6d7bc0a6ac433035d184ec8`.
+- GitHub independently verified PR #47 exact HEAD `dc33923fcb0bbafa3dab0ab06ac71df149a0c4c5`: Server checks run `46265152439` and Quality Gate runs `46265152440` and `46265132059`, all successful. PR #47 squash merge commit: `3aad764d7fc68f82d84d2e3507c4d99461a18824`.
+- PR #46 records the PR #45 merge checkpoint in the continuity, technical, audit, and live dungeon runtime journals.
+- PR #47 adds test-only coverage that executes the existing lifesteal + healing multiplier + buffer HP formula and verifies terminal finalization uses the frozen prepared encounter/player snapshot rather than mutable live player values. The test asserts the formula result; no combat or healing formula was changed.
+- Current main includes PR #45, #46, and #47. Next audit focus: group member disconnect/reconnect while a durable dungeon run is active, including offline participant snapshot persistence and result delivery after reconnect. Existing group runtime coverage currently tests member disconnect before dungeon entry, not during an active run.
