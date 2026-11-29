@@ -1326,11 +1326,9 @@ function loadDungeonRunStore():DungeonRunStore {
 }
 function persistDungeonResultPlayers(players:Player[],encounter:PreparedDungeonEncounter,run:DungeonRunRecord,rollbackSnapshots:Record<string,any>[],day:string){
   try{
+    // Online objects are still untouched: loadPlayersWithOnline() therefore
+    // provides the complete pre-entry store for the atomic attempt charge.
     const entryPlayers=loadPlayersWithOnline();
-    for(let index=0;index<players.length;index++){
-      const player=players[index]!;
-      entryPlayers[player.id]=rollbackSnapshots[index];
-    }
     const committed=commitPreparedDungeonRunLifecycle({
       runtime:sharedStateRuntime,
       run,
