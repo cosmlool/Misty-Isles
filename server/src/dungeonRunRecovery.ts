@@ -64,3 +64,13 @@ export function assertNoOverlappingActiveDungeonRuns(runs: DungeonRunStore): voi
     }
   }
 }
+
+
+/**
+ * Passive health regeneration must not mutate a participant snapshot while a
+ * durable dungeon run owns that participant's HP. The frozen run state remains
+ * authoritative until terminal settlement.
+ */
+export function canApplyPassiveHealthRegeneration(runs: DungeonRunStore, playerId: string): boolean {
+  return findActiveDungeonRunForParticipant(runs, playerId) === null;
+}
