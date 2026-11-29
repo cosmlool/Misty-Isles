@@ -220,3 +220,17 @@ Added `server/test/dungeonPlayerSnapshot.test.ts` and registered it in the serve
 This reduces the risk of leaking partially calculated combat state into live in-memory players before durable commit. It does not yet expose resumable combat: the handler remains one-shot and active entry/round commits are still not wired. No combat formulas or reward rules were intentionally changed. CI must be checked on the new exact HEAD before integration.
 
 The user has also explicitly authorized immediate merge to `main` after required checks pass on the exact current SHA. Verify SHA/workflows/base/conflicts before merge and verify the resulting main commit afterward; never bypass CI.
+
+
+## 2026-11-29 — live lifecycle wiring
+
+- PR #40 was confirmed green on exact HEAD `e390d928024dcb9fa91ffba298b584de415d28de`: Server checks `46244098516` and Quality Gate `46244098595`, both success. It was merged into main as `b199ae6d02882dd004f224d16202da22e801dd7e`.
+- New working branch: `feature/dungeon-live-entry-integration-2026-11-29`.
+- The live handler now calls `commitPreparedDungeonRunLifecycle()` after the legacy formula/reward preparation has produced an immutable `PreparedDungeonEncounter` on detached Player copies.
+- The lifecycle performs atomic entry + prepared encounter, individual round commits, and terminal finalization/outbox. Complete player store is passed through each transaction.
+- Added authenticated resume action and client recovery button. Retry reuses persisted encounter and cursor; no combat/RNG/drop recalculation occurs after entry is committed.
+- Active-run lock prevents participant mutations before finalization. Progress callbacks sync online Player instances after every durable commit, protecting the committed store from autosave and shared writers. Disconnect handling avoids overwriting the frozen quest snapshot.
+- Removed the old one-shot legacy settlement commit helper and test. The adapter that converts existing legacy calculations into the immutable encounter remains in use; it is not a parallel persistence fallback.
+- Added `dungeonRunLifecycleRuntime.test.ts` and registered it. It covers success, unrelated player preservation, outbox creation, interruption after entry/first round, and idempotent resume.
+- Static reread completed. Assistant did not run local tests or CI; current HEAD requires user validation.
+- Next audit: validate full CI/E2E; add crash-boundary matrix for entry and terminal commits; verify disconnect/autosave and group roster handling; inspect intermediate round HP versus frozen terminal HP for lifesteal cases without changing combat formulas unless a test demonstrates a defect.
