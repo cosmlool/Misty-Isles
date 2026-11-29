@@ -4636,3 +4636,12 @@ Quality Gate 43931230374 failed because the new dungeon test file contained a li
 - Shutdown audit: graceful shutdown stops autosave, recovers pending shared state, persists online snapshots, propagates save failure, and releases the data-directory lock only when the process exits. Existing runtime test verifies authorization, persistence, lock release, and exclusion of a second server.
 - Result: no reproducible session ownership or shutdown overwrite defect found. Remaining coverage gap is the combined active-dungeon + graceful-shutdown + restart case; source review alone is not being treated as a substitute for that integration test.
 - Next priority: add that focused regression, then continue auditing shared-WAL recovery boundaries. Preserve all combat/reward formulas and client protocol.
+
+
+## 2026-11-29 — Graceful shutdown with active dungeon run: coverage closed
+
+- PR #53 merged: Quality Gate run `46268976632` succeeded on exact HEAD `25ba74d6929c2e836d6bb96cdad71443d0735bdb`; merge `6dda978be62a922ea0e3f0d2844f852a949806f3`.
+- PR #54 merged: Server checks `46269049706` and Quality Gate `46269049737` succeeded on exact HEAD `169833d4ee3e3f03cd7dcca3b3ea4c2716770ebc`; merge `55fa380e989e280a1434d52a770229d0211dcc56`.
+- Combined integration test now proves active dungeon/player snapshot consistency across graceful shutdown and restart, including no duplicate entry charge and recovery view after reconnect.
+- No reproducible runtime defect; test-only change.
+- Next: finish shared-WAL consistency audit, especially complete target manifest and payload validation for dungeon run/outbox snapshots, corrupt journal fail-closed behavior, and idempotent replay boundaries. Preserve game rules and client protocol.

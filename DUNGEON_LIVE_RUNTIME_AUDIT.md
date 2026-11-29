@@ -333,3 +333,12 @@ The lifecycle resume regression exposed an invalid validation assumption: the cu
 - Graceful shutdown stops autosave before the final save; final save first recovers pending shared state, then persists online players. Save errors propagate rather than allowing a normal shutdown path to report success; data-directory lock is retained until process exit. Existing test: `gracefulShutdownRuntime.test.ts`.
 - No reproducible runtime defect identified. Current graceful-shutdown test does not include an active durable dungeon run, so a targeted integration test remains necessary to prove active run/player snapshot parity across graceful shutdown and restart. Existing lifecycle tests separately cover interrupted-run resume and offline party-member recovery.
 - Next: test active-run graceful shutdown/restart and verify no duplicate entry charge or snapshot drift; after that, inspect remaining shared-WAL recovery boundaries. Do not change combat formulas, RNG, rewards, loot, or client protocol absent a reproduced bug.
+
+
+## 2026-11-29 — Active dungeon graceful shutdown/restart regression merged
+
+- PR #53 journal-only checkpoint: Quality Gate `46268976632` succeeded on exact HEAD `25ba74d6929c2e836d6bb96cdad71443d0735bdb`; merge `6dda978be62a922ea0e3f0d2844f852a949806f3`.
+- PR #54 test-only integration regression: Server checks `46269049706` and Quality Gate `46269049737` succeeded on exact HEAD `169833d4ee3e3f03cd7dcca3b3ea4c2716770ebc`; merge `55fa380e989e280a1434d52a770229d0211dcc56`.
+- The new test seeds a durable active run and matching player snapshot, joins the player, performs authenticated graceful shutdown, verifies persisted HP/entry count/run status/round index, restarts on the same data directory, and verifies the active-run recovery event is delivered with no duplicate entry charge.
+- Active-run shutdown/restart coverage gap is closed. No runtime, combat, reward, RNG, loot, balance, or protocol changes.
+- Next: audit shared-WAL recovery consistency for active dungeon records and per-player result outbox entries; confirm the target manifest, validation, fail-closed handling, and idempotent replay invariants.
