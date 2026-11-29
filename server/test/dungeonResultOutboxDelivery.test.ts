@@ -55,3 +55,34 @@ test('enqueue rejects an event ID reused for a different payload',()=>{
   const first=enqueueDungeonResultEvents({outbox:{},events:[event],now:10});
   assert.throws(()=>enqueueDungeonResultEvents({outbox:first,events:[{...event,payload:{requestId:'other'}}],now:20}),/already bound/);
 });
+
+
+test('each reconnect receives only its own pending result and retains the other member event',()=>{
+  const p1=event('dungeon:run_1:p1:combatResult','p1','pending',1);
+  const p2=event('dungeon:run_1:p2:combatResult','p2','pending',2);
+  let outbox:any={[p1.eventId]:p1,[p2.eventId]:p2};
+  const p1Messages:string[]=[];
+  const p1Count=dispatchPendingDungeonResultEvents({
+    playerId:'p1',
+    outbox,
+    send:(type,payload)=>p1Messages.push(String(payload.requestId)),
+    acknowledge:eventId=>{outbox={...outbox,[eventId]:{...outbox[eventId],status:'delivered',deliveredAt:10}};},
+  });
+  assert.equal(p1Count,1);
+  assert.deepEqual(p1Messages,[p1.eventId]);
+  assert.equal(outbox[p1.eventId].status,'delivered');
+  assert.equal(outbox[p2.eventId].status,'pending');
+
+  const p2Messages:string[]=[];
+  const p2Count=dispatchPendingDungeonResultEvents({
+    playerId:'p2',
+    outbox,
+    send:(type,payload)=>p2Messages.push(String(payload.requestId)),
+    acknowledge:eventId=>{outbox={...outbox,[eventId]:{...outbox[eventId],status:'delivered',deliveredAt:20}};},
+  });
+  assert.equal(p2Count,1);
+  assert.deepEqual(p2Messages,[p2.eventId]);
+  assert.equal(outbox[p2.eventId].status,'delivered');
+  assert.equal(dispatchPendingDungeonResultEvents({playerId:'p1',outbox,send:()=>assert.fail('p1 event already delivered'),acknowledge:()=>assert.fail('no pending p1 event')}),0);
+  assert.equal(dispatchPendingDungeonResultEvents({playerId:'p2',outbox,send:()=>assert.fail('p2 event already delivered'),acknowledge:()=>assert.fail('no pending p2 event')}),0);
+});
