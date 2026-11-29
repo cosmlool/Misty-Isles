@@ -12,6 +12,7 @@ import { commitPreparedDungeonRunLifecycle } from '../src/dungeonRunLifecycleRun
 
 const day = '2026-11-29';
 function readJson(file: string) { return JSON.parse(readFileSync(file, 'utf8')); }
+function readJsonOrEmpty(file: string) { return existsSync(file) ? readJson(file) : {}; }
 
 function fixture() {
   const run = createDungeonRunRecord({
@@ -141,7 +142,7 @@ test('interrupted lifecycle resumes from the durable round without charging entr
       runs: durableRuns,
       day,
       encounter,
-      outbox: readJson(first.files.dungeonOutbox),
+      outbox: readJsonOrEmpty(first.files.dungeonOutbox),
       now: 130,
     });
     assert.equal(result.alreadyStarted, true);
