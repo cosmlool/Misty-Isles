@@ -377,3 +377,14 @@ The lifecycle resume regression exposed an invalid validation assumption: the cu
 - No reproducible mismatch was found between the participant settlement snapshots and final durable player records. No runtime code change was made.
 - Next: audit reconnect delivery and client-side deduplication for per-player event isolation and at-least-once delivery after send/ack crashes. No combat, reward, RNG, loot, balance, or protocol changes without a reproduced defect.
 
+
+
+## 2026-11-29 — reconnect delivery and client deduplication audit
+
+- Audited the post-PR #59 mainline at 0ea972405dd719f6475c7c104f855927bbba3705.
+- Verified result dispatch at initial connection, after recovered terminal finalization, and after a successful live lifecycle commit. Dispatch filters pending events by the exact authenticated player ID and uses stable ordering by creation time, then event ID.
+- The transport send occurs before the durable delivered acknowledgement. A failed send leaves the event pending; an acknowledgement/WAL failure also leaves it replayable, and the recovery guard rejects stale outbox snapshots rather than overwriting recovered state.
+- Verified stable event identity across prepared settlement, durable outbox payload, and explicit request replay: dungeon:legacy_<requestId>:<playerId>:combatResult. The client deduplicates by player namespace plus event ID, with persisted per-player history and an in-session fallback.
+- Existing tests cover send failure, acknowledgement failure, real process interruption after send, restart replay, per-member acknowledgement isolation, reconnect delivery, client reload deduplication, separate player namespaces, malformed storage, and bounded client history.
+- No reproducible delivery, identity, or client deduplication defect was found. No runtime, reward, combat, RNG, loot, balance, or protocol changes were made.
+- Next audit: determine whether delivered server outbox records and terminal dungeon run records have a safe retention/compaction policy. Do not delete durable records until replay/idempotency dependencies and an explicit retention boundary are established.

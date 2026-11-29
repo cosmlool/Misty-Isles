@@ -4679,3 +4679,12 @@ Quality Gate 43931230374 failed because the new dungeon test file contained a li
 - Result: no reproducible cross-file mismatch or additional runtime defect found; no code change from this audit slice.
 - Next: audit reconnect delivery and client deduplication, including at-least-once resend after a send/ack interruption and per-member event isolation. Preserve combat/reward/RNG/loot/balance/protocol unless a concrete defect is demonstrated.
 
+
+
+## 2026-11-29 — Dungeon result reconnect and dedup audit
+
+- Reviewed server outbox dispatch, reconnect hooks, terminal recovery dispatch, request replay identity, and client-side event deduplication on main commit 0ea972405dd719f6475c7c104f855927bbba3705.
+- Confirmed per-player dispatch isolation, deterministic pending-event ordering, send-before-ack semantics, replay after unacknowledged transport sends, and protection against stale outbox snapshots after WAL recovery.
+- Confirmed the prepared event ID and explicit legacy request replay use the same deterministic identity derived from request ID and player ID. Client persistent history is namespaced per player and bounded to 500 event IDs, with a session-level fallback if browser storage is unavailable.
+- Existing unit and runtime tests cover the relevant failure/reconnect cases. No reproducible defect or missing runtime correction was established; no production code changed.
+- Open audit item: delivered outbox entries and terminal dungeon runs appear to be append-only. Inspect all readers, replay dependencies, and recovery semantics before defining safe pruning/retention. No cleanup policy is approved or implemented by this audit.
