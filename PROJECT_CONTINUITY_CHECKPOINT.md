@@ -3708,3 +3708,23 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - Коммиты исправления: `d1e9414b6baffac5e928f2b75d408e0312b9f276`; тест: `fb7574730283f4faf693a010217d6186c7e826cd`.
 - Исходники и тест статически перечитаны после записи. Локальные тесты и CI для новой ветки не запускались; результат CI не заявляется.
 - Следующий шаг после проверки CI этой ветки: продолжить подключение production resumable dungeon flow — атомарный active-entry commit, authenticated resume/advance, per-round WAL commits, terminal-only reward/outbox finalization; удалить one-shot runtime после полного переключения. До этого не включать частичный live path и не менять combat formulas/RNG order.
+
+
+## 2026-11-29 — live resumable dungeon lifecycle connected; CI required
+
+- Пользователь сообщил об успешном CI PR #40. GitHub подтвердил оба обязательных workflow на точном HEAD `e390d928024dcb9fa91ffba298b584de415d28de`: Server checks run `46244098516` и Misty Isles Quality Gate run `46244098595`, оба `completed/success`.
+- PR #40 был `mergeable=true`, base SHA `25db1e934173a5515716ee83a453c95ed43827f9`, review threads/reviews отсутствовали. Squash merge выполнен по пользовательскому разрешению.
+- Merge commit и проверенный HEAD `main`: `b199ae6d02882dd004f224d16202da22e801dd7e`.
+- Создана рабочая ветка от этого main: `feature/dungeon-live-entry-integration-2026-11-29`.
+- Live handler переведён с однотранзакционного legacy terminal settlement на `commitPreparedDungeonRunLifecycle()`: (1) атомарный WAL entry commit attempts/battles + active run + immutable prepared encounter; (2) отдельный WAL commit каждого запланированного раунда; (3) terminal-only finalization frozen player snapshots + outbox.
+- Подготовка полного encounter по-прежнему использует существующие legacy combat/reward/drop/report/quest формулы на detached Player copies. RNG call order, loot recipient allocation и игровые коэффициенты намеренно не менялись. Online Player snapshots остаются нетронутыми до durable entry commit.
+- Новый `server/src/dungeonRunLifecycleRuntime.ts` безопасно повторно входит в уже сохранённый active run: существующий request/run распознаётся, entry не списывается повторно, уже сохранённые раунды пропускаются, завершаются только unresolved rounds и terminal finalization.
+- Добавлен `server/test/dungeonRunLifecycleRuntime.test.ts` и регистрация в server test script. Тесты покрывают полный WAL lifecycle, сохранность unrelated player record, terminal outbox, interruption после entry + первого раунда и resume без повторного списания attempts/battles.
+- В production подключены authenticated `dungeonResume` и client-кнопка «Продолжить сохранённый забег» в recovery card. При reconnect сервер отдаёт durable recovery view.
+- Пока у участника есть active prepared run, middleware блокирует игровые действия, кроме resume/read-only сообщений. Это не даёт другим действиям затереть frozen settlement snapshot.
+- После каждого durable entry/round/terminal commit lifecycle callback синхронизирует соответствующие online Player snapshots. Это необходимо, чтобы autosave/room leave/общие writers не перезаписывали уже committed attempts/HP старыми объектами.
+- `recoverPlayerStateBeforeMutation()` обновляет active-run cache из durable `dungeon_runs.json`; disconnect не сохраняет поверх active run устаревшие expedition/lastSeen metadata.
+- Удалены больше не используемые одношаговый `dungeonLegacySettlementCommitRuntime.ts` и его тест; live handler не держит параллельный legacy terminal fallback.
+- Текущий production flow рассчитывает immutable encounter целиком до entry commit; раунды затем фиксируются по одному. Если процесс остановится до entry commit, попытка не списана; после entry commit восстановление продолжает сохранённый план без новых бросков/наград.
+- Статически перечитаны runtime, production handler, client action/card, package test script и regression test. Ассистент не запускал локальные тесты или CI. Новый HEAD требует проверки пользователем.
+- Следующий шаг после CI: разбирать любые реальные failures; затем расширить crash/recovery regression matrix на отказ entry/terminal boundaries и group participant disconnect/autosave. Отдельно проверить промежуточный HP-план при lifesteal против frozen terminal HP; не менять формулы/баланс без доказанной причины.
