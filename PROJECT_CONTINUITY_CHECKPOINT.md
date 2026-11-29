@@ -3942,3 +3942,10 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - Added test-only stderr capture so a repeated failure includes the hidden server error. Commit: `df691c764669e9c6342ae135663f56b5ac5a0c8d`.
 - CI for the diagnostic commit is running; logs were not yet available at checkpoint time. No production delivery behavior was changed by these two follow-up commits. No changes were made to gameplay, formulas, rewards, RNG, loot, balance, or client protocol.
 - Next: inspect the diagnostic CI result/logs, establish why the group member's acknowledgement remains pending, correct only the demonstrated cause, rerun CI on the exact latest PR HEAD, and keep `main` unchanged until separately authorized.
+
+
+## 2026-11-30 — PR #62 compaction diagnostic follow-up
+
+- CI on HEAD `86ac22476eb4f22862bb20084f6f51695764555f` still failed only in the group dungeon integration test. The diagnostic confirmed that the loss-member outbox event is marked delivered and that the terminal run retains a prepared mirror with the same event ID, run ID, player ID, message type, and displayed payload.
+- The assertion output alone does not establish whether the compaction planner rejected the mirror or whether a later dispatch/replay rewrote the event. Added narrowly gated server diagnostics (enabled only in this integration test) to record the exact event, terminal run, mirror, and planner removal result at each acknowledgement. No production behavior or compaction rule changed.
+- Next: use the new trace to isolate the failing condition or later rewrite, fix the root cause without weakening exact-match deletion, then rerun all required CI on the latest branch HEAD. Keep `main` unchanged.
