@@ -3693,3 +3693,18 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - Текущая граница: бой всё ещё рассчитывается и завершается синхронно в одном handler; active resumable entry/round runtime ещё не подключены. Этот этап изолирует мутации, но не заявляет завершённую систему возобновляемых боёв.
 - Формулы боя, RNG, порядок выпадения/распределения добычи и награды не менялись намеренно. Требуется CI пользователя на новом HEAD. Ассистент тесты/CI не запускал.
 - PR #39 остаётся open/Draft/not merged; base main не менялся. Интеграция в main будет выполняться после успешной проверки точного HEAD согласно новому разрешению пользователя.
+
+
+## 2026-11-29 — PR #39 integrated into main
+
+- Пользователь сообщил, что CI прошёл. GitHub подтвердил оба обязательных workflow на точном PR #39 HEAD `ecf82b6e790472fc86ce832be925ce75924f3b6e`: Server checks run `46243360253` и Misty Isles Quality Gate run `46243360232`, оба `completed/success`.
+- Проверены PR #39: base `main`, точный head SHA, `mergeable=true`, review threads отсутствуют. Пользовательское разрешение на автоматическую интеграцию после зелёного CI применено.
+- PR #39 переведён из Draft в Ready и успешно объединён методом Squash.
+- Merge commit: `25db1e934173a5515716ee83a453c95ed43827f9`. GitHub повторно подтвердил, что `main` указывает ровно на этот commit.
+- В `main` интегрирован весь проверенный PR #39: утверждённый ресурсный каталог/металлургия и производственные цепочки, связанные тесты и журналы, а также dungeon durability/preparation groundwork. Не утверждать, что resumable dungeon gameplay уже включён: production handler всё ещё one-shot.
+- Следующая рабочая ветка создана от актуального `main`: `feature/dungeon-resumable-runtime-2026-11-29`.
+- На новой ветке исправлена опасная граница в `commitCommittedDungeonEncounterFinalization()`: terminal WAL commit теперь требует полный players store и передаёт его в подготовку финализации; замороженные snapshots участников заменяют только записи участников, а остальные персонажи сохраняются. Ранее commit wrapper мог сформировать `players.json` только из участников забега.
+- Добавлен regression assertion: WAL finalization сохраняет unrelated player record одновременно с применением frozen snapshots участников; recovery guard проверяет новый обязательный аргумент.
+- Коммиты исправления: `d1e9414b6baffac5e928f2b75d408e0312b9f276`; тест: `fb7574730283f4faf693a010217d6186c7e826cd`.
+- Исходники и тест статически перечитаны после записи. Локальные тесты и CI для новой ветки не запускались; результат CI не заявляется.
+- Следующий шаг после проверки CI этой ветки: продолжить подключение production resumable dungeon flow — атомарный active-entry commit, authenticated resume/advance, per-round WAL commits, terminal-only reward/outbox finalization; удалить one-shot runtime после полного переключения. До этого не включать частичный live path и не менять combat formulas/RNG order.

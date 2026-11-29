@@ -99,12 +99,21 @@ test('WAL finalization commits frozen snapshots and terminal marker exactly once
     return plan.result;
   }};
   const { runs } = fixture(true);
-  const first = commitCommittedDungeonEncounterFinalization({ runtime, runId: 'run_frozen', runs, now: 200 });
+  const players = {
+    p1: { id: 'p1', gold: 100 },
+    p2: { id: 'p2', gold: 200 },
+    unrelated_player: { id: 'unrelated_player', gold: 999, inventory: '[]' },
+  };
+  const first = commitCommittedDungeonEncounterFinalization({
+    runtime, runId: 'run_frozen', runs, players, now: 200,
+  });
   assert.equal(first.alreadyFinalized, false);
   assert.equal(writes, 1);
   assert.equal(saved?.players?.p1.gold, 120);
+  assert.equal(saved?.players?.p2.gold, 220);
+  assert.deepEqual(saved?.players?.unrelated_player, players.unrelated_player);
   const retry = commitCommittedDungeonEncounterFinalization({
-    runtime, runId: 'run_frozen', runs: first.runs, now: 300,
+    runtime, runId: 'run_frozen', runs: first.runs, players: first.players, now: 300,
   });
   assert.equal(retry.alreadyFinalized, true);
   assert.equal(writes, 1);
@@ -117,6 +126,8 @@ test('WAL recovery blocks finalization until the caller reloads durable snapshot
     result: T; skipWrite?: boolean;
   }): T { return prepare({ recovered: true, playersRecovered: false }).result; }};
   assert.throws(() => commitCommittedDungeonEncounterFinalization({
-    runtime, runId: 'run_frozen', runs, now: 200,
+    runtime, runId: 'run_frozen', runs,
+    players: { p1: { id: 'p1' }, p2: { id: 'p2' }, unrelated_player: { id: 'unrelated_player' } },
+    now: 200,
   }), /recovered during committed encounter finalization/);
 });
