@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createPreparedDungeonEncounter } from '../src/dungeonEncounterPreparation.js';
 import { compactMirroredDeliveredDungeonResultEvents } from '../src/dungeonResultOutboxDelivery.js';
 import { compactDeliveredDungeonResultOutbox } from '../src/dungeonRunFinalizationRuntime.js';
-import { createDungeonRunRecord, finishDungeonRun, validateDungeonRunStore } from '../src/dungeonRunState.js';
+import { createDungeonRunRecord, finishDungeonRun } from '../src/dungeonRunState.js';
 
 function fixture() {
   const event = {
@@ -31,7 +31,7 @@ function fixture() {
     outboxEvents: [event],
   });
   const terminal = { ...finishDungeonRun(active, 'win', 20), preparedEncounter: prepared };
-  const runs = validateDungeonRunStore({ run_1: terminal });
+  const runs = { run_1: terminal };
   const delivered = { ...event, status: 'delivered' as const, createdAt: 12, deliveredAt: 13 };
   return { event, active, runs, delivered };
 }
