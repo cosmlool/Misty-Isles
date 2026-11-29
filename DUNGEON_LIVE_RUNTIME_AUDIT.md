@@ -209,3 +209,14 @@ Next: after the user confirms CI for this HEAD, review the strict runtime result
 ## 2026-11-29 — правило main integration
 
 Пользователь разрешил интеграцию в `main` сразу после успешного прохождения предусмотренных проверок/CI на точном HEAD. Перед merge обязательно проверить обязательные workflow, точный SHA, base и конфликты; после merge проверить merge commit и main. При неуспешном/неполном CI или изменении HEAD не интегрировать. Work mode запрещён; работа ведётся в обычном чате.
+
+
+## 2026-11-29 — detached snapshot preparation boundary
+
+The production dungeon handler now constructs detached Player instances for all participants before combat calculation. Persisted schema fields are copied through the save JSON contract; server-only cooldown fields and legacy coordinates are copied explicitly. The settlement persistence helper builds the all-player snapshot from detached copies and only synchronizes participant online objects after the terminal shared-WAL commit succeeds.
+
+Added `server/test/dungeonPlayerSnapshot.test.ts` and registered it in the server test script. The test asserts persisted JSON parity, preservation of server-only fields, mutation isolation, and invalid source rejection.
+
+This reduces the risk of leaking partially calculated combat state into live in-memory players before durable commit. It does not yet expose resumable combat: the handler remains one-shot and active entry/round commits are still not wired. No combat formulas or reward rules were intentionally changed. CI must be checked on the new exact HEAD before integration.
+
+The user has also explicitly authorized immediate merge to `main` after required checks pass on the exact current SHA. Verify SHA/workflows/base/conflicts before merge and verify the resulting main commit afterward; never bypass CI.
