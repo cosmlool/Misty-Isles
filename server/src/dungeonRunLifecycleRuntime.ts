@@ -1,3 +1,4 @@
+import type { SharedStateSnapshot } from './sharedStateTransactions.js';
 import type { DungeonStartPlayerSnapshot } from './dungeonRunStartTransaction.js';
 import { commitCommittedDungeonEncounterFinalization } from './dungeonPreparedEncounterFinalizationRuntime.js';
 import type { DungeonResultOutbox } from './dungeonRunFinalizationRuntime.js';
@@ -8,7 +9,7 @@ import type { DungeonRunRecord, DungeonRunStore } from './dungeonRunState.js';
 
 type DungeonLifecycleRuntime = {
   transactWithRecovery<T>(prepare: (recovery: { recovered: boolean; playersRecovered: boolean }) => {
-    files: Record<string, unknown>;
+    files: SharedStateSnapshot;
     result: T;
     skipWrite?: boolean;
   }): T;
