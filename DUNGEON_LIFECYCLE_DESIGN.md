@@ -374,3 +374,18 @@ Added a detached Player snapshot boundary to live dungeon preparation. The handl
 Added and registered `dungeonPlayerSnapshot.test.ts` to verify persisted-state parity, server-only field preservation, isolation from mutation, and invalid-source rejection. This is not yet a resumable live run; the handler remains one-shot until active entry, round advancement, recovery, and terminal finalization are connected.
 
 User authorization: merge to `main` is permitted immediately after all required CI/checks pass on the exact current SHA, without another per-merge prompt. Verify the SHA and checks before merge, and verify main afterward. Do not bypass checks.
+
+
+## 2026-11-29 — обязательное сохранение полного players store при terminal finalization
+
+Аудит перед live resumable integration выявил опасный контракт: commit wrapper `commitCommittedDungeonEncounterFinalization()` не принимал полный текущий `players.json` snapshot, хотя helper подготовки финализации поддерживал его. Без этого аргумента terminal WAL transaction могла записать только frozen snapshots участников забега, затерев сохранения остальных персонажей.
+
+Исправление:
+- полный `players` store обязателен на уровне commit wrapper;
+- он передаётся в `prepareCommittedDungeonEncounterFinalization()`;
+- frozen snapshots участников накладываются поверх соответствующих ID, все остальные записи сохраняются;
+- regression test проверяет сохранность unrelated player record, применение terminal participant snapshots и idempotent retry.
+
+Изменены `server/src/dungeonPreparedEncounterFinalizationRuntime.ts` и `server/test/dungeonPreparedEncounterFinalizationRuntime.test.ts`. Коммиты: `d1e9414b6baffac5e928f2b75d408e0312b9f276`, `fb7574730283f4faf693a010217d6186c7e826cd`.
+
+Это исправление helper/runtime boundary, не live resumable integration. Production handler всё ещё использует legacy one-shot settlement. Тесты/CI новой ветки не запускались; требуется пользовательская проверка на точном HEAD.
