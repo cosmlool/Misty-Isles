@@ -123,7 +123,7 @@ test('guest gameplay actions cannot consume rewards or alter character state bef
       const before = notices.length;
       room.send(action, payload);
       const notice = await waitFor(() => notices.length > before ? notices[notices.length - 1] : undefined, action + ' guard response');
-      assert.equal(notice, action === 'admin' ? 'Нет прав для выполнения этой команды.' : 'Сначала создай персонажа.', action + ' must be rejected for an uncreated, non-allowlisted guest');
+      assert.equal(notice, 'Сначала создай персонажа.', action + ' must be rejected for a guest before character creation');
     }
 
     const saved = readJson(join(dataDir, 'players.json'))[playerId];
