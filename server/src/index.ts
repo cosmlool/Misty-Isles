@@ -761,6 +761,65 @@ class GameRoom extends Room<RoomState> {
   }
   private addXp(p: Player, amount: number) { const progression=prepareXpProgression(p,amount,baseMaxHealth=>effectiveMaxHealth(Object.assign(Object.create(Object.getPrototypeOf(p)),p,{maxHealth:baseMaxHealth}) as Player));Object.assign(p,progression); }
   private finishCraftJobs(p: Player) { /* completed jobs stay claimable until the player collects them */ }
+  private resumeDungeonRun(c:Client) {
+    if(recoverPlayerStateBeforeMutation()){
+      c.send('notice',{text:'Состояние игроков восстановлено. Повтори восстановление забега.'});
+      return;
+    }
+    const runs=loadDungeonRunStore();
+    const run=findActiveDungeonRunForParticipant(runs,this.playerId);
+    if(!run){
+      c.send('dungeonRunRecovery',{run:null});
+      c.send('notice',{text:'Активный сохранённый забег не найден.'});
+      return;
+    }
+    if(!run.preparedEncounter||!run.roundPlan){
+      c.send('notice',{text:'У забега отсутствует подтверждённый план боя. Он заблокирован для безопасной проверки; новая попытка не запускается.'});
+      return;
+    }
+    const players=loadPlayersWithOnline();
+    if(run.participantIds.some(id=>!players[id])){
+      c.send('notice',{text:'Не удалось восстановить все сохранения участников забега. Повтори позже.'});
+      return;
+    }
+    try{
+      const committed=commitPreparedDungeonRunLifecycle({
+        runtime:sharedStateRuntime,
+        run,
+        players,
+        runs,
+        day:new Date().toISOString().slice(0,10),
+        encounter:run.preparedEncounter,
+        outbox:loadDungeonResultOutbox(),
+        now:Date.now(),
+        onProgress:(current)=>{if(current.status==='active')ACTIVE_DUNGEON_RUNS.set(current.runId,current);else ACTIVE_DUNGEON_RUNS.delete(current.runId);},
+      });
+      ACTIVE_DUNGEON_RUNS.delete(run.runId);
+      for(const playerId of run.participantIds){
+        const online=ONLINE_PLAYERS.get(playerId);
+        const target=ONLINE_CLIENTS.get(playerId);
+        const saved=committed.players[playerId];
+        if(online&&saved){
+          applyPlayerSave(online as any,saved);
+          target?.send('combatHistory',{history:(readObject(online.quests).combatHistory||[]).slice(0,20)});
+        }
+        target?.send('dungeonRunRecovery',{run:null});
+        if(target)try{dispatchDungeonResultsToClient(playerId,target);}catch(error){console.error('Recovered dungeon result delivery deferred:',error);}
+      }
+    }catch(error){
+      console.error('Dungeon run recovery could not finish:',error);
+      reconcileOnlinePlayersAfterPersistenceFailure();
+      let latest:DungeonRunRecord|undefined;
+      try{latest=loadDungeonRunStore()[run.runId];}catch{}
+      if(latest?.status==='active')ACTIVE_DUNGEON_RUNS.set(run.runId,latest);
+      else ACTIVE_DUNGEON_RUNS.delete(run.runId);
+      for(const playerId of run.participantIds){
+        const target=ONLINE_CLIENTS.get(playerId);
+        target?.send('dungeonRunRecovery',{run:latest?.status==='active'?createDungeonRunRecoveryView(latest,playerId):null});
+        target?.send('notice',{text:'Восстановление забега прервано безопасной проверкой. Прогресс сохранён; повтори продолжение позже.'});
+      }
+    }
+  }
   private runExpeditionDungeon(c:Client,dungeon:any,requestIdRaw:unknown) {
     if(recoverPlayerStateBeforeMutation())return this.notice(c,'Состояние игроков восстановлено. Повтори вход в подземелье.');
     const groupId=PLAYER_GROUP.get(this.playerId),group=groupId?HUNT_GROUPS.get(groupId):undefined;if(group&&group.leader!==this.playerId)return this.notice(c,'Подземелье запускает лидер группы.');const ids=group?group.members:[this.playerId];const livePlayers=ids.map(id=>ONLINE_PLAYERS.get(id));if(livePlayers.some(x=>!x))return this.notice(c,'Все участники группы должны быть в сети.');const players=livePlayers.map(player=>createDetachedDungeonPlayer(player!));if(players.some(pl=>isMiningActivityLocked(readObject(pl!.quests),Date.now())))return this.notice(c,'Один из участников сейчас добывает кристаллы. Дождитесь завершения цикла.');const rollbackSnapshots=players.map(player=>player!.toJSON());const requestId=String(requestIdRaw||'').trim();if(!/^[A-Za-z0-9_-]{8,100}$/.test(requestId))return this.notice(c,'Не удалось подтвердить запрос подземелья. Обнови страницу и попробуй снова.');const requestBinding={dungeonId:String(dungeon.id),groupId:groupId||'',leaderId:group?.leader||this.playerId,participantIds:[...ids]};const cachedParticipants=players.map(pl=>{const saved=readObject(pl!.quests),history=Array.isArray(saved.dungeonRequestHistory)?saved.dungeonRequestHistory:[];const entries=history.filter((entry:any)=>entry?.id===requestId);const last=saved.dungeonLastRequest;if(last?.id===requestId&&!entries.includes(last))entries.push(last);return {playerId:pl!.id,entries};});const replay=resolveLegacyDungeonRequestReplay({requestId,binding:requestBinding,participants:cachedParticipants});if(replay.kind==='conflict')return this.notice(c,'Повтор запроса не подтверждён: идентификатор уже связан с другим или неполным результатом. Создай новый запрос.');if(replay.kind==='replay'){for(const {playerId,entry} of replay.entries)ONLINE_CLIENTS.get(playerId)?.send('combatResult',{eventId:`dungeon:legacy_${requestId}:${playerId}:combatResult`,report:entry.report,text:entry.text,requestId});return;}const activeRun=findActiveDungeonRunForParticipants(Object.fromEntries(ACTIVE_DUNGEON_RUNS),ids);if(activeRun)return this.notice(c,`${activeRun.playerId}: у участника уже есть сохранённый забег. Сначала завершите его восстановление; новый вход недоступен.`);const dungeonLeader=ONLINE_PLAYERS.get(group?.leader||this.playerId);if(!dungeonLeader||Number(dungeonLeader.level)<dungeon.min)return this.notice(c,`Лидеру нужен минимум ${dungeon.min} уровень для этого подземелья.`);if(group&&!isHuntGroupLevelRangeValid(dungeonLeader.level,players.map(pl=>Number(pl!.level))))return this.notice(c,'Состав группы не соответствует ограничению ±5 уровней от лидера.');const day=new Date().toISOString().slice(0,10);for(const pl of players){const q=readObject(pl!.quests);if(getDungeonRunsForDay(q,day)>=3)return this.notice(c,`${pl!.name}: на сегодня закончились попытки в подземельях.`);}
