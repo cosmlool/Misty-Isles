@@ -145,3 +145,10 @@ CI — окончательная проверка изменения. Пуст�
 - No combat formulas, RNG order, drop allocation, rewards, balance, or player-facing rules changed.
 - Fix commits: `548ac82256882e170fc69bd9fd3ae25c05abe771` (outbox publication), `7333e3c80e00c551a6fb63af0a7a4701b46fdd2a` (resume test), `67bd94ff0f857dd74dd18eb555e993df3bf1931d` (source regression assertion).
 - Assistant performed source-level diagnosis and patch review only; did not run local tests or CI. PR #41 remains open and must be rechecked by the user on the latest exact HEAD after these commits.
+
+## 2026-11-29 — Dungeon lifecycle retry invariant
+
+- `preparedEncounter` is an immutable entry snapshot; `DungeonRunRecord.participants[*].health` is mutable and advances with durable round commits.
+- Idempotent start/resume with an existing prepared encounter must compare the exact frozen encounter and deterministic round plan, but must not compare frozen entry HP to progressed current HP.
+- First-time preparation still checks exact entry HP parity and frozen max-health bounds.
+- The correction changes no gameplay formulas, RNG sequence, rewards, loot, or network contracts.
