@@ -95,6 +95,15 @@ export function enqueueDungeonResultEvents(input: {
  * present in a terminal run snapshot. The run store is deliberately retained:
  * it remains the permanent request-ID idempotency ledger.
  */
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record).sort().map(key => `${JSON.stringify(key)}:${stableJson(record[key])}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
 export function compactMirroredDeliveredDungeonResultEvents(input: {
   outbox: DungeonResultDeliveryOutbox;
   runs: Record<string, {
@@ -130,7 +139,7 @@ export function compactMirroredDeliveredDungeonResultEvents(input: {
       mirror.runId === event.runId &&
       mirror.playerId === event.playerId &&
       mirror.messageType === event.messageType &&
-      JSON.stringify(mirror.payload) === JSON.stringify(event.payload));
+      stableJson(mirror.payload) === stableJson(event.payload));
 
     if (event.status === 'delivered' && exactMirror) {
       removedEventIds.push(eventId);
