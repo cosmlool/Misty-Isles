@@ -3921,3 +3921,13 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - Verified prepared outbox identity matches explicit request replay identity: dungeon:legacy_<requestId>:<playerId>:combatResult. Client dedup uses player-scoped persistent event history (up to 500 IDs) and session claims.
 - Existing tests cover send/ack failures, process crash and restart replay, per-member event isolation, reconnect delivery, and client dedup across reloads. No reproducible delivery/dedup defect was found; no runtime changes were made.
 - Next: audit retention/compaction of delivered dungeon_outbox.json events and terminal dungeon runs. Establish all replay/idempotency dependencies and a safe retention boundary before any pruning; do not silently delete durable records.
+
+
+## 2026-11-29 — PR #60 merged; dungeon retention audit
+
+- PR #60 documentation-only audit passed all 8 check runs and was squash-merged. Verified `main` at `4b5c97e343f270eef77ed7bcb03202482dfcfa34`.
+- Audited `dungeon_runs.json` and `dungeon_outbox.json`: no pruning or compaction exists. Startup validates all run records and restores only active runs to the in-memory active-run map.
+- Terminal runs are required durable idempotency markers. `prepareDungeonRunStart` scans all saved runs by request ID and rejects an already-used ID before attempt charge. Player-side legacy replay history is capped at five, so deleting terminal records without a permanent tombstone can reopen an old request ID and risk duplicate rewards/charges.
+- `preparedEncounter` retains frozen player snapshots, reports, rewards and exact participant outbox events; recovery/finalization relies on this immutable record. Do not delete/strip terminal run records under the current schema.
+- Delivered outbox events are mirrored in the terminal prepared encounter. Future safe pruning candidate: atomically remove only delivered entries whose event ID, player ID, message type and full payload exactly match the immutable event in a terminal run. Keep pending/unmatched events. Current code does not prune them.
+- No runtime/gameplay changes or data deletion. Next: implement/test verified delivered-outbox compaction under shared WAL; design permanent request-ID tombstones before any terminal-run compaction.

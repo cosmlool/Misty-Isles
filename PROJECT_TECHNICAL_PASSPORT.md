@@ -321,3 +321,12 @@ CI — окончательная проверка изменения. Пуст�
 - Client deduplication uses a player-scoped localStorage key plus an in-session claim set. Persistent history is capped at 500 IDs; browser storage failure degrades to session-only deduplication.
 - Existing tests cover transport failure, WAL acknowledgement failure, real process crash/restart replay, per-player event isolation, and browser reload deduplication. No behavior changes were made during this audit.
 - Retention of delivered server outbox events and terminal run records remains unverified. Any future cleanup must preserve required replay, recovery, and idempotency behavior.
+
+
+## Dungeon durable retention — 2026-11-29
+
+- `dungeon_runs.json` and `dungeon_outbox.json` currently have no retention/compaction policy.
+- Terminal dungeon runs serve as permanent request-ID idempotency markers. New-run preparation scans all historical runs and rejects a reused request ID before charging attempts. Player quest replay history retains only five entries, so it cannot replace this durable guard.
+- Terminal run `preparedEncounter` retains frozen player snapshots, reward/report data and immutable per-player outbox events required for recovery/finalization/replay. Do not delete terminal runs or strip prepared snapshots until a separate permanent tombstone and replay contract are designed.
+- Outbox delivery payloads are mirrored in the terminal prepared encounter. A future compactor can consider deleting a delivered outbox entry only after exact event ID/player/message/payload match against a terminal run's immutable prepared event, and only in a shared-WAL transaction. Pending and unmatched events must remain.
+- As of main `4b5c97e343f270eef77ed7bcb03202482dfcfa34`, no compaction is implemented; this audit made no runtime changes and deleted no data.
