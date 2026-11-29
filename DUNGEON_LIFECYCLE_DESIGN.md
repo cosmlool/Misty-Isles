@@ -365,3 +365,12 @@ This is an integration safety boundary, not a claim that resumable gameplay is a
 ## 2026-11-29 — main integration authorization
 
 The user explicitly authorizes immediate integration into `main` when the code passes the required checks and CI is green on the exact current commit. No separate per-merge approval is required. Before merging, verify the exact head SHA, all required CI workflows, current base, and absence of unverified changes/conflicts; after merge, verify the resulting merge commit and main. Never bypass failed/pending checks or merge a changed, unverified head. All work remains in the normal chat; do not use Work mode.
+
+
+## 2026-11-29 — detached participant snapshots
+
+Added a detached Player snapshot boundary to live dungeon preparation. The handler now resolves participants on detached Player objects, and persistence constructs its merged player snapshot from detached copies of online players. Online participant objects are updated only after the terminal shared-WAL commit returns successfully. Server-only cooldown fields and legacy coordinates are preserved explicitly alongside schema JSON.
+
+Added and registered `dungeonPlayerSnapshot.test.ts` to verify persisted-state parity, server-only field preservation, isolation from mutation, and invalid-source rejection. This is not yet a resumable live run; the handler remains one-shot until active entry, round advancement, recovery, and terminal finalization are connected.
+
+User authorization: merge to `main` is permitted immediately after all required CI/checks pass on the exact current SHA, without another per-merge prompt. Verify the SHA and checks before merge, and verify main afterward. Do not bypass checks.
