@@ -436,3 +436,12 @@ Assistant performed static source/test review only; local tests and CI were not 
 ## 2026-11-29 — Resume validation correction
 
 An active run's participant HP is mutable across committed rounds, while `preparedEncounter` is immutable and records entry HP. On idempotent retry/resume, validate that the supplied prepared encounter exactly matches the committed snapshot and that the deterministic round plan is unchanged; do not compare frozen `hpBefore` with progressed current HP. On first preparation only, require `hpBefore` to equal the run's entry health and validate `hpAfter` against the frozen max health. This preserves retry safety without recalculating combat or changing damage distribution.
+
+## 2026-11-29 — PR #41 merged after green CI
+
+- User confirmed CI passed. GitHub independently verified both required workflows on exact PR #41 HEAD `7ff0635eeda9d48cf476de0dede8939da8ad9ed4`: Server checks run `46253019695` and Misty Isles Quality Gate run `46253019651`; both `completed/success`.
+- PR #41 was open, non-draft, mergeable, based on `main` SHA `b199ae6d02882dd004f224d16202da22e801dd7e`; no review submissions or inline review threads were present.
+- Squash merge completed successfully. PR #41 is closed/merged. Merge commit: `fb0df8c3e3ca24c36abf477415f6787e0af9dbba`.
+- GitHub comparison confirmed `main` was identical to merge commit `fb0df8c3e3ca24c36abf477415f6787e0af9dbba` (0 ahead / 0 behind) immediately after merge.
+- Integrated resumable live dungeon lifecycle and the CI correction for immutable encounter resume validation, plus all tests and journal updates from PR #41. No combat formulas, RNG order, loot, rewards, balance, or client protocol were intentionally changed.
+- Next: continue the dungeon durability audit from the documented checkpoint, especially crash/recovery regression coverage around entry and terminal boundaries, group disconnect/autosave, and the intermediate HP/lifesteal plan versus frozen terminal HP. Preserve existing formulas; change only when a reproducible defect is established.

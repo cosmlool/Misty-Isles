@@ -226,3 +226,12 @@ Regression tests: `server/test/dungeonRequestRecovery.test.ts` — unknown reque
 ## 2026-11-29 — Resume retry validation fix
 
 When `commitPreparedDungeonRunLifecycle()` resumes an active run, the current participant health may already include one or more committed round results. The immutable prepared encounter must therefore be reused by exact snapshot/plan identity, not revalidated against mutable current HP. First entry still requires prepared `hpBefore` to match the run's original participant health. This rule is implemented in `dungeonRunExecutionPreparation.ts`; the lifecycle interruption/resume test covers the behavior.
+
+## 2026-11-29 — PR #41 merged after green CI
+
+- User confirmed CI passed. GitHub independently verified both required workflows on exact PR #41 HEAD `7ff0635eeda9d48cf476de0dede8939da8ad9ed4`: Server checks run `46253019695` and Misty Isles Quality Gate run `46253019651`; both `completed/success`.
+- PR #41 was open, non-draft, mergeable, based on `main` SHA `b199ae6d02882dd004f224d16202da22e801dd7e`; no review submissions or inline review threads were present.
+- Squash merge completed successfully. PR #41 is closed/merged. Merge commit: `fb0df8c3e3ca24c36abf477415f6787e0af9dbba`.
+- GitHub comparison confirmed `main` was identical to merge commit `fb0df8c3e3ca24c36abf477415f6787e0af9dbba` (0 ahead / 0 behind) immediately after merge.
+- Integrated resumable live dungeon lifecycle and the CI correction for immutable encounter resume validation, plus all tests and journal updates from PR #41. No combat formulas, RNG order, loot, rewards, balance, or client protocol were intentionally changed.
+- Next: continue the dungeon durability audit from the documented checkpoint, especially crash/recovery regression coverage around entry and terminal boundaries, group disconnect/autosave, and the intermediate HP/lifesteal plan versus frozen terminal HP. Preserve existing formulas; change only when a reproducible defect is established.
