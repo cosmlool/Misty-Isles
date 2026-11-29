@@ -4627,3 +4627,12 @@ Quality Gate 43931230374 failed because the new dungeon test file contained a li
 - Important execution constraint: the current dungeon handler commits entry, all planned rounds, and terminal finalization synchronously in one server message callback. A socket `onLeave` callback cannot interleave between those synchronous round commits. A process interruption can leave an active durable run; recovery of the remaining rounds and an offline party member is already covered by `dungeonRunLifecycleRuntime.test.ts` (interrupted lifecycle resume and offline group participant resume), while `groupDungeonRuntime.test.ts` covers real reconnect/result replay after process restart.
 - Conclusion: no reproducible disconnect/autosave overwrite defect found. A synthetic “disconnect mid-fight” network test would misrepresent the current synchronous runtime; no runtime behavior or combat formula was changed.
 - Next: audit reconnect/session replacement and shutdown persistence ordering against active-run ownership, then inspect remaining shared-WAL recovery boundaries. Preserve combat formulas, RNG, rewards, loot, and client protocol unless a reproducible defect is found.
+
+
+## 2026-11-29 — Reconnect/session replacement and shutdown audit
+
+- PR #52 merged after CI success on exact PR HEAD `8b659d109556e10ac38070f6f2d1f462606ce4c4` (Quality Gate run `46268433600`); merge commit `ff8bc3b64536ef932b36da8a8cb18bb7b250847b`.
+- Session replacement audit: duplicate live sessions are rejected before online ownership maps are replaced. Old room leave/dispose callbacks are fenced by player/client/session-hash identity and player-object identity. Existing unit and runtime tests cover the guards.
+- Shutdown audit: graceful shutdown stops autosave, recovers pending shared state, persists online snapshots, propagates save failure, and releases the data-directory lock only when the process exits. Existing runtime test verifies authorization, persistence, lock release, and exclusion of a second server.
+- Result: no reproducible session ownership or shutdown overwrite defect found. Remaining coverage gap is the combined active-dungeon + graceful-shutdown + restart case; source review alone is not being treated as a substitute for that integration test.
+- Next priority: add that focused regression, then continue auditing shared-WAL recovery boundaries. Preserve all combat/reward formulas and client protocol.
