@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPreparedDungeonEncounter } from '../src/dungeonEncounterPreparation.js';
+import { prepareDungeonMemberHealthOutcome } from '../src/dungeonMemberHealthOutcome.js';
 import { commitPreparedDungeonEncounter } from '../src/dungeonEncounterCommitRuntime.js';
 import {
   commitCommittedDungeonEncounterFinalization,
@@ -45,6 +46,44 @@ function fixture(win = true) {
   });
   return { runs: attached.runs, encounter };
 }
+
+test('lifesteal and buffer health is frozen into the prepared participant snapshot', () => {
+  const hpAfter = prepareDungeonMemberHealthOutcome({
+    health: 60,
+    incomingDamage: 35,
+    maxHealth: 100,
+    lifestealRate: 0.2,
+    attack: 100,
+    healingMultiplier: 1.5,
+    hasBuffer: true,
+  });
+  assert.equal(hpAfter, 55);
+
+  const { runs } = fixture(true);
+  const encounter = runs.run_frozen.preparedEncounter!;
+  const changedEncounter = createPreparedDungeonEncounter({
+    ...encounter,
+    participants: {
+      ...encounter.participants,
+      p1: { ...encounter.participants.p1, hpAfter },
+    },
+    playerSnapshots: {
+      ...encounter.playerSnapshots,
+      p1: { ...encounter.playerSnapshots.p1, health: hpAfter, gold: 777 },
+    },
+  });
+  const changedRuns = {
+    run_frozen: { ...runs.run_frozen, preparedEncounter: changedEncounter },
+  };
+  const finalized = prepareCommittedDungeonEncounterFinalization({
+    runId: 'run_frozen',
+    runs: changedRuns,
+    players: { p1: { id: 'p1', health: 1, gold: 1 }, p2: { id: 'p2', health: 1, gold: 2 } },
+    now: 250,
+  });
+  assert.equal(finalized.players.p1.health, hpAfter);
+  assert.equal(finalized.players.p1.gold, 777);
+});
 
 test('finalization derives exact outcome and player snapshots from the committed encounter', () => {
   const { runs } = fixture(true);
