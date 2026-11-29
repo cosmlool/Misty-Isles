@@ -311,3 +311,13 @@ CI — окончательная проверка изменения. Пуст�
 - Existing lifecycle and adapter tests cover solo/group win/loss, personalized rewards, offline group member recovery, retry idempotency, and WAL interruption. No reproducible mismatch was found; no runtime change was justified.
 - Next: inspect reconnect delivery/client dedup behavior and crash windows around send/ack; keep valid delivery semantics unchanged unless a concrete failure is reproduced.
 
+
+
+## Dungeon result delivery and deduplication — 2026-11-29
+
+- Current main includes PR #59 (merge 0ea972405dd719f6475c7c104f855927bbba3705).
+- Result delivery is per-player and at-least-once: pending events are sorted deterministically, sent to the authenticated participant, and marked delivered only after transport acceptance. A crash or failed acknowledgement leaves the event eligible for replay.
+- The reconnect path, terminal recovery path, and successful live lifecycle path all attempt pending-result dispatch. Durable event identity is deterministic from request ID and participant ID; explicit request replay uses the same ID as the stored outbox event.
+- Client deduplication uses a player-scoped localStorage key plus an in-session claim set. Persistent history is capped at 500 IDs; browser storage failure degrades to session-only deduplication.
+- Existing tests cover transport failure, WAL acknowledgement failure, real process crash/restart replay, per-player event isolation, and browser reload deduplication. No behavior changes were made during this audit.
+- Retention of delivered server outbox events and terminal run records remains unverified. Any future cleanup must preserve required replay, recovery, and idempotency behavior.
