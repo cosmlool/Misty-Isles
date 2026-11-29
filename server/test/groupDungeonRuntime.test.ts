@@ -239,7 +239,7 @@ test('group boss dungeon persists win rewards and loss costs for every participa
     for (const run of [winRun, lossRun]) {
       for (const playerId of run.participantIds) {
         const eventId = `dungeon:${run.runId}:${playerId}:combatResult`;
-        assert.equal(durableOutbox[eventId], undefined, `acknowledged group result events must be compacted from the outbox. Server stderr: ${serverErrors.slice(-4000)}`);
+        assert.equal(durableOutbox[eventId], undefined, `acknowledged group result events must be compacted from the outbox. Run status: ${run.status}; prepared runId: ${run.preparedEncounter?.runId}; mirror: ${JSON.stringify(run.preparedEncounter?.outboxEvents?.find(event => event.eventId === eventId))}; Server stderr: ${serverErrors.slice(-4000)}`);
         const mirroredEvent = run.preparedEncounter.outboxEvents?.find(event => event.eventId === eventId);
         assert.ok(mirroredEvent, 'the terminal run must retain the immutable result event after outbox compaction');
         assert.equal(mirroredEvent.runId, run.runId);
