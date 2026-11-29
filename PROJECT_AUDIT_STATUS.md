@@ -4455,3 +4455,8 @@ Quality Gate 43931230374 failed because the new dungeon test file contained a li
 - Следующая подзадача — detached encounter preparation: сохранить legacy формулы, RNG call order и распределение ресурсов/наград, но рассчитывать на копиях игроков без live mutation; получить complete immutable PreparedDungeonEncounter. После regression/golden tests подключить единый WAL entry commit, затем authenticated resume/advance и per-round commit. Finalization/outbox — только terminal path.
 - Никаких production code changes в этом audit-only шаге. Тесты и CI ассистентом не запускались.
 - PR #39 остаётся Draft/open/not merged; main не менялся.
+
+
+## 2026-11-29 — пользовательское разрешение на автоматическую интеграцию
+
+Пользователь разрешил сразу интегрировать изменения в `main`, когда код проходит предусмотренные проверки и CI успешно завершён. Отдельное разрешение на каждое слияние больше не требуется. Перед каждым merge сверять точный HEAD, успешность всех обязательных workflow, актуальность base, отсутствие непроверенных изменений и конфликтов; после merge проверить результат в main. Не обходить проверки и не интегрировать непроверенный/изменившийся HEAD. Обычный чат обязателен, Work mode не использовать.
