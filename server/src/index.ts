@@ -1367,6 +1367,12 @@ function persistDungeonResultPlayers(players:Player[],encounter:PreparedDungeonE
       if(online)applyPlayerSave(online as any,saved||rollbackSnapshots[index]);
     }
     const durableRun=loadDungeonRunStore()[run.runId];
+    const expectedOutcome=encounter.combat.win?'win':'loss';
+    if(durableRun?.status==='completed'&&durableRun.terminalResult?.outcome===expectedOutcome&&
+      JSON.stringify(durableRun.preparedEncounter)===JSON.stringify(encounter)){
+      ACTIVE_DUNGEON_RUNS.delete(run.runId);
+      return {run:durableRun,alreadyFinalized:true};
+    }
     if(durableRun?.status==='active')ACTIVE_DUNGEON_RUNS.set(run.runId,durableRun);
     else ACTIVE_DUNGEON_RUNS.delete(run.runId);
     throw error;
