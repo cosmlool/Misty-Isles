@@ -222,3 +222,7 @@ Regression tests: `server/test/dungeonRequestRecovery.test.ts` — unknown reque
 - No combat formulas, RNG order, drop allocation, rewards, balance, or player-facing rules changed.
 - Fix commits: `548ac82256882e170fc69bd9fd3ae25c05abe771` (outbox publication), `7333e3c80e00c551a6fb63af0a7a4701b46fdd2a` (resume test), `67bd94ff0f857dd74dd18eb555e993df3bf1931d` (source regression assertion).
 - Assistant performed source-level diagnosis and patch review only; did not run local tests or CI. PR #41 remains open and must be rechecked by the user on the latest exact HEAD after these commits.
+
+## 2026-11-29 — Resume retry validation fix
+
+When `commitPreparedDungeonRunLifecycle()` resumes an active run, the current participant health may already include one or more committed round results. The immutable prepared encounter must therefore be reused by exact snapshot/plan identity, not revalidated against mutable current HP. First entry still requires prepared `hpBefore` to match the run's original participant health. This rule is implemented in `dungeonRunExecutionPreparation.ts`; the lifecycle interruption/resume test covers the behavior.
