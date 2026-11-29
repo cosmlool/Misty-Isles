@@ -368,3 +368,12 @@ The lifecycle resume regression exposed an invalid validation assumption: the cu
 - Corrected validation to preserve the original missing-terminal-result error for absent records, while retaining the new status/outcome pairing error for malformed present records. No validation rule was weakened.
 - Correction commit: `53af731b070eea3c935e2b1e115ca12c88fb8755`. CI must be checked again on this exact new HEAD; no merge until all required checks pass.
 
+## 2026-11-29 — PR #58 merged; final participant snapshot audit
+
+- PR #58 passed all three required CI workflows on exact HEAD `9d413e3308f769e799b4f493db7c2380624edc4f`: Quality Gate PR `46281157801`, Server checks PR `46281157743`, Quality Gate push `46281153624`. Squash merge: `6772e47aa0bdbe0c26ec2ffe0aab53339a544e67`.
+- Terminal run validation now rejects active records with terminal results, invalid completed/aborted outcome pairings, and completed outcomes that contradict the frozen prepared encounter.
+- Cross-file participant audit reviewed `dungeonLegacySettlementAdapter`, `dungeonEncounterPreparation`, start/round/lifecycle transactions, finalization, and outbox delivery. The prepared snapshot captures the fully settled detached player state for each member. Validation ties snapshot health to hpAfter, loot IDs to recipient allocation, ordered combat damage to each participant, and result event payloads to the member's exact report/text/request identity and saved replay history.
+- The lifecycle atomically charges entry and stores the active run/plan, commits each round's run HP and player HP together, then commits the frozen final player snapshots, terminal run marker, and all participant result events in one WAL transaction. Existing tests cover offline group members, restart resume, idempotent retry, and each finalization write boundary.
+- No reproducible mismatch was found between the participant settlement snapshots and final durable player records. No runtime code change was made.
+- Next: audit reconnect delivery and client-side deduplication for per-player event isolation and at-least-once delivery after send/ack crashes. No combat, reward, RNG, loot, balance, or protocol changes without a reproduced defect.
+

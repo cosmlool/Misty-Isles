@@ -4670,3 +4670,12 @@ Quality Gate 43931230374 failed because the new dungeon test file contained a li
 - Corrected validation to preserve the original missing-terminal-result error for absent records, while retaining the new status/outcome pairing error for malformed present records. No validation rule was weakened.
 - Correction commit: `53af731b070eea3c935e2b1e115ca12c88fb8755`. CI must be checked again on this exact new HEAD; no merge until all required checks pass.
 
+## 2026-11-29 — PR #58 merged; participant settlement audit
+
+- PR #58 passed all required workflows on exact HEAD `9d413e3308f769e799b4f493db7c2380624edc4f`: Quality Gate PR run `46281157801`, Server checks PR run `46281157743`, and Quality Gate push run `46281153624`. Squash merge: `6772e47aa0bdbe0c26ec2ffe0aab53339a544e67`.
+- Terminal dungeon run validation now rejects impossible status/outcome pairs and completed outcomes that contradict the immutable prepared combat result.
+- Participant settlement audit covered live legacy preparation, prepared snapshot validation, entry/round/terminal WAL commits, restart resume, outbox creation, and reconnect delivery. The live path constructs a detached full player snapshot after all individual reward, inventory, health, attempt, battle, and quest-history mutations. The prepared encounter verifies participant identity, HP, damage alignment, loot allocation, replay-history binding, and result-event report/text/request identity.
+- Entry, per-round HP, and terminal settlement are committed in the expected order. Finalization writes the frozen participant snapshots together with the terminal run and outbox; restart resumes from the durable run without duplicate entry charges. Existing tests cover group members, offline member snapshots, retries, and WAL interruption points.
+- Result: no reproducible cross-file mismatch or additional runtime defect found; no code change from this audit slice.
+- Next: audit reconnect delivery and client deduplication, including at-least-once resend after a send/ack interruption and per-member event isolation. Preserve combat/reward/RNG/loot/balance/protocol unless a concrete defect is demonstrated.
+

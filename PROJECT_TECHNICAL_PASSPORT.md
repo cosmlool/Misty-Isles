@@ -302,3 +302,12 @@ CI — окончательная проверка изменения. Пуст�
 - Corrected validation to preserve the original missing-terminal-result error for absent records, while retaining the new status/outcome pairing error for malformed present records. No validation rule was weakened.
 - Correction commit: `53af731b070eea3c935e2b1e115ca12c88fb8755`. CI must be checked again on this exact new HEAD; no merge until all required checks pass.
 
+## 2026-11-29 — PR #58 merged; participant snapshot consistency
+
+- PR #58 passed Quality Gate PR `46281157801`, Server checks PR `46281157743`, and Quality Gate push `46281153624` on exact HEAD `9d413e3308f769e799b4f493db7c2380624edc4f`; squash merge commit: `6772e47aa0bdbe0c26ec2ffe0aab53339a544e67`.
+- Runtime validation now enforces terminal run status/outcome consistency and checks completed outcome against frozen prepared encounter combat.win.
+- Reviewed the prepared settlement contract end-to-end. `prepareLegacyDungeonSettlement` receives already-mutated detached player snapshots and validates player identity/health, replay history and binding, participant result values, and outbox payload consistency. `createPreparedDungeonEncounter` freezes validated participant records/snapshots and checks damage order, HP, loot allocation, and per-player event payload.
+- `commitDungeonRunStart` atomically persists attempt/battle counters, active run, and execution plan; round commits atomically synchronize run participant HP and player HP; lifecycle finalization commits frozen participant player snapshots, terminal run state, and outbox events together. Recovery uses persisted snapshots and does not reapply entry charges.
+- Existing lifecycle and adapter tests cover solo/group win/loss, personalized rewards, offline group member recovery, retry idempotency, and WAL interruption. No reproducible mismatch was found; no runtime change was justified.
+- Next: inspect reconnect delivery/client dedup behavior and crash windows around send/ack; keep valid delivery semantics unchanged unless a concrete failure is reproduced.
+
