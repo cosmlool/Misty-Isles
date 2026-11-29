@@ -389,3 +389,34 @@ User authorization: merge to `main` is permitted immediately after all required 
 Изменены `server/src/dungeonPreparedEncounterFinalizationRuntime.ts` и `server/test/dungeonPreparedEncounterFinalizationRuntime.test.ts`. Коммиты: `d1e9414b6baffac5e928f2b75d408e0312b9f276`, `fb7574730283f4faf693a010217d6186c7e826cd`.
 
 Это исправление helper/runtime boundary, не live resumable integration. Production handler всё ещё использует legacy one-shot settlement. Тесты/CI новой ветки не запускались; требуется пользовательская проверка на точном HEAD.
+
+
+## 2026-11-29 — production lifecycle integration
+
+The live dungeon handler now routes its immutable prepared encounter through three durable phases:
+
+1. **Entry:** one shared-WAL transaction commits the complete player store, daily attempt/battle counters, active run, frozen roster, prepared encounter, and deterministic round plan.
+2. **Rounds:** every planned round is a separate shared-WAL transaction. The player store and run cursor/participant HP advance together. A stale round index cannot be applied twice.
+3. **Terminal:** after every round is durable, finalization overlays frozen participant result snapshots onto the complete current player store, marks the run terminal, and inserts result events into the outbox in one transaction.
+
+The encounter calculation itself remains the existing synchronous legacy formula path on detached Player copies. Combat, healing, XP/gold, drop rolls, recipient allocation, quest/report construction, and RNG call order are frozen before entry commit. No new combat formula or balance change is part of this integration.
+
+### Recovery and action lock
+
+- The authenticated `dungeonResume` action resumes an active run from its durable `roundIndex` and `roundPlan`. It reuses the already committed prepared encounter; it never recalculates combat or rerolls drops.
+- The same lifecycle helper handles initial entry and resume. If entry already exists for the request, it is idempotent; already committed rounds are skipped; only unresolved rounds are committed before terminal finalization.
+- The client receives `dungeonRunRecovery` on join and can use the «Продолжить сохранённый забег» action in the dungeon tab.
+- Participant gameplay mutations are blocked while a prepared run is active, except resume and read-only messages. This prevents current player state from diverging from the immutable terminal settlement.
+- Online participant objects are synchronized after every durable phase so autosave and shared player writers cannot overwrite the durable entry/round snapshots. Disconnect handling avoids writing stale expedition metadata over the frozen encounter state.
+- Terminal result delivery remains outbox-based and at-least-once with existing eventId deduplication.
+
+### Failure semantics
+
+- Failure before entry WAL commit: no attempt is charged and no active run exists; the same client request may be retried.
+- Failure after entry commit: attempt/battle counters and prepared encounter are durable; participant actions remain locked until resume.
+- Failure between rounds: the durable round cursor determines the next unresolved round; committed rounds are not repeated.
+- Failure after terminal commit but before notification: the durable outbox is delivered on reconnect; eventId deduplication protects the client from duplicates.
+
+This integration does not add player-visible manual round-by-round pacing: the server commits all remaining rounds in sequence during the initial action or resume action. Durability boundaries nevertheless exist per round, so interruption can be recovered exactly.
+
+Assistant performed static source/test review only; local tests and CI were not run. Current branch requires user CI before merge.
