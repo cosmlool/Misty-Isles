@@ -121,14 +121,17 @@ export function validateDungeonRunStore(value: unknown): DungeonRunStore {
     if (raw.status === 'active' && raw.terminalResult !== undefined) {
       throw new Error(`dungeon_runs.json contains an active run with a terminal result: ${key}.`);
     }
-    if (raw.status !== 'active' && (!isRecord(raw.terminalResult) ||
-      !['win', 'loss', 'leader_afk', 'leader_dead'].includes(raw.terminalResult.outcome) ||
-      (raw.status === 'completed'
-        ? !['win', 'loss'].includes(raw.terminalResult.outcome)
-        : !['leader_afk', 'leader_dead'].includes(raw.terminalResult.outcome)) ||
-      !Number.isFinite(raw.terminalResult.committedAt) ||
-      raw.terminalResult.requestId !== raw.requestId ||
-      (raw.terminalResult.claimId !== undefined && raw.terminalResult.claimId !== `dungeon:${key}:${raw.requestId}:${raw.terminalResult.outcome}`))) {
+    if (raw.status !== 'active' && !isRecord(raw.terminalResult)) {
+      throw new Error(`dungeon_runs.json contains a terminal run without a durable terminal result: ${key}.`);
+    }
+    if (raw.status !== 'active' &&
+      (!['win', 'loss', 'leader_afk', 'leader_dead'].includes(raw.terminalResult.outcome) ||
+       (raw.status === 'completed'
+         ? !['win', 'loss'].includes(raw.terminalResult.outcome)
+         : !['leader_afk', 'leader_dead'].includes(raw.terminalResult.outcome)) ||
+       !Number.isFinite(raw.terminalResult.committedAt) ||
+       raw.terminalResult.requestId !== raw.requestId ||
+       (raw.terminalResult.claimId !== undefined && raw.terminalResult.claimId !== `dungeon:${key}:${raw.requestId}:${raw.terminalResult.outcome}`))) {
       throw new Error(`dungeon_runs.json contains an invalid terminal status/result pairing: ${key}.`);
     }
     if (raw.preparedEncounter !== undefined) {
