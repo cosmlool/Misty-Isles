@@ -87,6 +87,7 @@ test('group boss dungeon persists win rewards and loss costs for every participa
   const ids = ['runtime_dungeon_win_lead', 'runtime_dungeon_win_member', 'runtime_dungeon_loss_lead', 'runtime_dungeon_loss_member'];
   const port = await unusedPort();
   let child: ChildProcess | undefined;
+  let serverErrors = '';
   const rooms: Room[] = [];
   try {
     for (const file of staticDataFiles) copyFileSync(join(serverDir, 'data', file), join(dataDir, file));
@@ -114,8 +115,9 @@ test('group boss dungeon persists win rewards and loss costs for every participa
     child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
       cwd: serverDir,
       env: { ...process.env, MISTY_DATA_DIR: dataDir, MISTY_PORT: String(port) },
-      stdio: 'ignore',
+      stdio: ['ignore', 'ignore', 'pipe'],
     });
+    child.stderr?.on('data', chunk => { serverErrors += String(chunk); });
     await waitForServer(port, child);
     let client = new Client(`ws://127.0.0.1:${port}`);
     const connected: Record<string, Room> = {};
@@ -187,8 +189,9 @@ test('group boss dungeon persists win rewards and loss costs for every participa
     child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
       cwd: serverDir,
       env: { ...process.env, MISTY_DATA_DIR: dataDir, MISTY_PORT: String(port), MISTY_DUNGEON_PARITY_STRICT: '1' },
-      stdio: 'ignore',
+      stdio: ['ignore', 'ignore', 'pipe'],
     });
+    child.stderr?.on('data', chunk => { serverErrors += String(chunk); });
     await waitForServer(port, child);
     client = new Client(`ws://127.0.0.1:${port}`);
     for (const id of ids) {
@@ -236,7 +239,7 @@ test('group boss dungeon persists win rewards and loss costs for every participa
     for (const run of [winRun, lossRun]) {
       for (const playerId of run.participantIds) {
         const eventId = `dungeon:${run.runId}:${playerId}:combatResult`;
-        assert.equal(durableOutbox[eventId], undefined, 'acknowledged group result events must be compacted from the outbox');
+        assert.equal(durableOutbox[eventId], undefined, `acknowledged group result events must be compacted from the outbox. Server stderr: ${serverErrors.slice(-4000)}`);
         const mirroredEvent = run.preparedEncounter.outboxEvents?.find(event => event.eventId === eventId);
         assert.ok(mirroredEvent, 'the terminal run must retain the immutable result event after outbox compaction');
         assert.equal(mirroredEvent.runId, run.runId);
