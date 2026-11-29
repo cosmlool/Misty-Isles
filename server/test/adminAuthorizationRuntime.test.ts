@@ -65,16 +65,16 @@ async function waitFor<T>(read: () => T | undefined, label: string): Promise<T> 
   throw new Error(label + ' timed out.');
 }
 
-test('admin WebSocket commands require the server allowlist and ignore client-supplied role fields', { timeout: 45_000 }, async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'misty-admin-auth-'));
+test('every authenticated player can use admin commands only on their own character', { timeout: 45_000 }, async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'misty-admin-public-'));
   const port = await unusedPort();
-  const adminId = 'admin_test_player';
-  const regularId = 'regular_test_player';
-  const adminToken = 'admin-session-token-for-test';
-  const regularToken = 'regular-session-token-for-test';
+  const firstId = 'first_test_player';
+  const secondId = 'second_test_player';
+  const firstToken = 'first-session-token-for-test';
+  const secondToken = 'second-session-token-for-test';
   let child: ChildProcess | undefined;
-  let adminRoom: Room | undefined;
-  let regularRoom: Room | undefined;
+  let firstRoom: Room | undefined;
+  let secondRoom: Room | undefined;
 
   try {
     for (const file of staticDataFiles) copyFileSync(join(serverDir, 'data', file), join(dataDir, file));
@@ -86,70 +86,52 @@ test('admin WebSocket commands require the server allowlist and ignore client-su
       inventory: '[]', equipment: '{}', quests: '{}', collections: '{}',
     });
     writeFileSync(join(dataDir, 'players.json'), JSON.stringify({
-      [adminId]: player(adminId, 'Admin Test'),
-      [regularId]: player(regularId, 'Regular Test'),
+      [firstId]: player(firstId, 'First Test'),
+      [secondId]: player(secondId, 'Second Test'),
     }, null, 2));
     writeFileSync(join(dataDir, 'sessions.json'), JSON.stringify([
-      { tokenHash: createHash('sha256').update(adminToken).digest('hex'), playerId: adminId, accountKey: null, expiresAt: Date.now() + 60_000 },
-      { tokenHash: createHash('sha256').update(regularToken).digest('hex'), playerId: regularId, accountKey: null, expiresAt: Date.now() + 60_000 },
+      { tokenHash: createHash('sha256').update(firstToken).digest('hex'), playerId: firstId, accountKey: null, expiresAt: Date.now() + 60_000 },
+      { tokenHash: createHash('sha256').update(secondToken).digest('hex'), playerId: secondId, accountKey: null, expiresAt: Date.now() + 60_000 },
     ], null, 2));
 
     child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
       cwd: serverDir,
-      env: {
-        ...process.env,
-        MISTY_DATA_DIR: dataDir,
-        MISTY_PORT: String(port),
-        MISTY_ADMIN_PLAYER_IDS: adminId,
-      },
+      env: { ...process.env, MISTY_DATA_DIR: dataDir, MISTY_PORT: String(port), MISTY_ADMIN_PLAYER_IDS: '' },
       stdio: 'ignore',
     });
     await waitForServer(port, child);
 
-    const adminClient = new Client(`ws://127.0.0.1:${port}`);
-    const regularClient = new Client(`ws://127.0.0.1:${port}`);
-    adminRoom = await adminClient.joinOrCreate('my_room', { playerId: adminId, sessionToken: adminToken });
-    regularRoom = await regularClient.joinOrCreate('my_room', { playerId: regularId, sessionToken: regularToken });
+    const firstClient = new Client(`ws://127.0.0.1:${port}`);
+    const secondClient = new Client(`ws://127.0.0.1:${port}`);
+    firstRoom = await firstClient.joinOrCreate('my_room', { playerId: firstId, sessionToken: firstToken });
+    secondRoom = await secondClient.joinOrCreate('my_room', { playerId: secondId, sessionToken: secondToken });
 
-    const adminNotices: string[] = [];
-    const regularNotices: string[] = [];
-    adminRoom.onMessage('notice', payload => adminNotices.push(String(payload?.text || '')));
-    regularRoom.onMessage('notice', payload => regularNotices.push(String(payload?.text || '')));
+    const firstNotices: string[] = [];
+    const secondNotices: string[] = [];
+    firstRoom.onMessage('notice', payload => firstNotices.push(String(payload?.text || '')));
+    secondRoom.onMessage('notice', payload => secondNotices.push(String(payload?.text || '')));
 
-    regularRoom.send('admin', {
-      action: 'gold', amount: 500, playerId: adminId, isAdmin: true, role: 'admin',
-    });
-    await waitFor(
-      () => regularNotices.find(message => message.includes('Нет прав')),
-      'non-admin denial',
-    );
+    firstRoom.send('admin', { action: 'gold', amount: 25, playerId: secondId, isAdmin: false, role: 'player' });
+    secondRoom.send('admin', { action: 'gold', amount: 25, playerId: firstId, isAdmin: false, role: 'player' });
+    await waitFor(() => firstNotices.find(message => message.includes('Админ-команда выполнена: gold')), 'first authenticated player admin action');
+    await waitFor(() => secondNotices.find(message => message.includes('Админ-команда выполнена: gold')), 'second authenticated player admin action');
 
-    adminRoom.send('admin', {
-      action: 'gold', amount: 25, playerId: regularId, isAdmin: false, role: 'player',
-    });
-    await waitFor(
-      () => adminNotices.find(message => message.includes('Админ-команда выполнена: gold')),
-      'allowlisted admin action',
-    );
-
-    await leaveRoomSafely(regularRoom);
-    regularRoom = undefined;
-    await leaveRoomSafely(adminRoom);
-    adminRoom = undefined;
+    await leaveRoomSafely(secondRoom);
+    secondRoom = undefined;
+    await leaveRoomSafely(firstRoom);
+    firstRoom = undefined;
 
     const saved = await waitFor(() => {
       try {
         const players = JSON.parse(readFileSync(join(dataDir, 'players.json'), 'utf8'));
-        return players[adminId]?.gold === 125 && players[regularId]?.gold === 100 ? players : undefined;
-      } catch {
-        return undefined;
-      }
-    }, 'admin-only gold mutation persistence');
-    assert.equal(saved[adminId].gold, 125);
-    assert.equal(saved[regularId].gold, 100, 'forged admin role fields must not mutate a regular player');
+        return players[firstId]?.gold === 125 && players[secondId]?.gold === 125 ? players : undefined;
+      } catch { return undefined; }
+    }, 'self-only admin mutation persistence');
+    assert.equal(saved[firstId].gold, 125);
+    assert.equal(saved[secondId].gold, 125);
   } finally {
-    await leaveRoomSafely(regularRoom);
-    await leaveRoomSafely(adminRoom);
+    await leaveRoomSafely(secondRoom);
+    await leaveRoomSafely(firstRoom);
     if (child) await stopServer(child);
     rmSync(dataDir, { recursive: true, force: true });
   }
