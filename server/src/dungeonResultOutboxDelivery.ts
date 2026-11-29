@@ -88,3 +88,55 @@ export function enqueueDungeonResultEvents(input: {
   }
   return next;
 }
+
+
+/**
+ * Removes only acknowledged events whose complete immutable payload is still
+ * present in a terminal run snapshot. The run store is deliberately retained:
+ * it remains the permanent request-ID idempotency ledger.
+ */
+export function compactMirroredDeliveredDungeonResultEvents(input: {
+  outbox: DungeonResultDeliveryOutbox;
+  runs: Record<string, {
+    status: string;
+    preparedEncounter?: {
+      outboxEvents?: Array<{
+        eventId: string;
+        runId: string;
+        playerId: string;
+        messageType: string;
+        payload: Record<string, unknown>;
+      }>;
+    };
+  }>;
+}): { outbox: DungeonResultDeliveryOutbox; removedEventIds: string[] } {
+  const outbox = validateDungeonResultDeliveryOutbox(input.outbox);
+  const runs = input.runs && typeof input.runs === 'object' && !Array.isArray(input.runs)
+    ? input.runs
+    : null;
+  if (!runs) throw new Error('Dungeon run store must be an object for outbox compaction.');
+
+  const next: DungeonResultDeliveryOutbox = {};
+  const removedEventIds: string[] = [];
+  for (const [eventId, event] of Object.entries(outbox)) {
+    const run = runs[event.runId];
+    const mirrors = run && run.status !== 'active'
+      ? run.preparedEncounter?.outboxEvents
+      : undefined;
+    const mirror = Array.isArray(mirrors)
+      ? mirrors.find(candidate => candidate?.eventId === eventId)
+      : undefined;
+    const exactMirror = Boolean(mirror &&
+      mirror.runId === event.runId &&
+      mirror.playerId === event.playerId &&
+      mirror.messageType === event.messageType &&
+      JSON.stringify(mirror.payload) === JSON.stringify(event.payload));
+
+    if (event.status === 'delivered' && exactMirror) {
+      removedEventIds.push(eventId);
+    } else {
+      next[eventId] = event;
+    }
+  }
+  return { outbox: next, removedEventIds };
+}
