@@ -1319,16 +1319,6 @@ function loadDungeonResultOutbox():DungeonResultOutbox {
   const parsed:unknown=JSON.parse(readFileSync(DUNGEON_OUTBOX_FILE,'utf8'));
   return validateDungeonResultDeliveryOutbox(parsed);
 }
-function compactDungeonResultOutboxWithDiagnostics(playerId:string,phase:string){
-  const outbox=loadDungeonResultOutbox();
-  const runs=loadDungeonRunStore();
-  const result=compactDeliveredDungeonResultOutbox({runtime:sharedStateRuntime,outbox,runs});
-  if(process.env.MISTY_DUNGEON_OUTBOX_DEBUG==='1'){
-    const events=Object.values(outbox).filter(event=>event.playerId===playerId&&event.status==='delivered');
-    console.error('[dungeon-outbox-compaction]',JSON.stringify({phase,playerId,events:events.map(event=>({eventId:event.eventId,runId:event.runId,runStatus:runs[event.runId]?.status,mirrorCount:runs[event.runId]?.preparedEncounter?.outboxEvents?.filter(candidate=>candidate.eventId===event.eventId).length||0,removed:result.removedEventIds.includes(event.eventId)})),removedEventIds:result.removedEventIds}));
-  }
-  return result;
-}
 function dispatchDungeonResultsToClient(playerId:string,client:Client){
   return dispatchPendingDungeonResultEvents({
     playerId,
@@ -1336,13 +1326,13 @@ function dispatchDungeonResultsToClient(playerId:string,client:Client){
     send:(type,payload)=>client.send(type,payload),
     acknowledge:(eventId)=>{
       markDungeonResultEventDelivered({runtime:sharedStateRuntime,outbox:loadDungeonResultOutbox(),eventId,now:Date.now()});
-      compactDungeonResultOutboxWithDiagnostics(playerId,'acknowledge');
+      compactDeliveredDungeonResultOutbox({runtime:sharedStateRuntime,outbox:loadDungeonResultOutbox(),runs:loadDungeonRunStore()});
     },
     // A crash after the durable acknowledgement but before compaction leaves a
     // delivered (never resent) event behind. Reconnects with no pending events
     // must also retry compaction so that this harmless residue is reclaimed.
     afterDispatch:()=>{
-      compactDungeonResultOutboxWithDiagnostics(playerId,'after-dispatch');
+      compactDeliveredDungeonResultOutbox({runtime:sharedStateRuntime,outbox:loadDungeonResultOutbox(),runs:loadDungeonRunStore()});
     },
   });
 }
