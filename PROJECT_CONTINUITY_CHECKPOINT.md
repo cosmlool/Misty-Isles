@@ -3970,3 +3970,16 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - No gameplay, combat, RNG, rewards, loot, balance, or client protocol changes. No merge to `main`.
 - CI must pass on the latest PR #62 HEAD before this follow-up is considered complete.
 - Next: verify CI on the exact new HEAD; if green, continue the final outbox/recovery invariants audit and leave PR #62 isolated pending separate merge authorization.
+
+
+
+## 2026-11-30 — PR #62 delivery/recovery invariant audit
+
+- Independently verified both required workflows on exact HEAD `063caa583c0c250967627f86cd4d1b87baf13607`: Server checks run `46446590714` and Misty Isles Quality Gate run `46446590719`; both completed successfully.
+- Rechecked the production dispatch path: it loads the durable outbox, filters only the reconnecting player's pending events, sorts deterministically, sends before acknowledging, and reloads the durable outbox before each acknowledgement/compaction transaction. Acknowledgement and compaction use the shared WAL; recovery detected before either mutation causes a retryable failure instead of overwriting recovered state with a stale snapshot.
+- Rechecked prepared-encounter validation: when result events are present, there must be exactly one per participant; event ID, run ID, player ID, message type, request ID, result text and report must match the immutable participant result. Terminal run validation revalidates the prepared encounter.
+- Rechecked failure boundaries: transport failure leaves the event pending; crash after send but before acknowledgement permits at-least-once replay; successful acknowledgement prevents server resend; a crash between acknowledgement and compaction is reclaimed on a later reconnect even when there are no pending events. The immutable terminal mirror and terminal run idempotency record remain retained.
+- No reproducible server-side loss, duplicate settlement, cross-player delivery, or stale-WAL overwrite defect found. No runtime/gameplay changes were made.
+- Known bounded client-side dedup tradeoff: `client/src/dungeonResultDedup.ts` retains the most recent 500 event IDs per player. If an event remains pending after a send/ack interruption and is replayed only after more than 500 newer result IDs have displaced it, the old result could be displayed again. This is a presentation-level duplicate only; rewards/player state are committed server-side and are not re-applied by the client. Do not remove the bound without choosing a durable retention/acknowledgement strategy.
+- PR #62 remains open and isolated; `main` remains unchanged.
+- Next: assess the bounded client dedup/replay horizon and inspect legacy request-ID replay/tombstone invariants. Make a runtime change only if a concrete correctness defect and safe bounded-storage strategy are established.
