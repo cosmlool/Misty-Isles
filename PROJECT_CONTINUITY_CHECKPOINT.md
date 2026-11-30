@@ -3991,3 +3991,11 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - The failure occurs after the crash-window follow-up. The current trace does not yet prove whether the compaction planner declines an apparently matching mirror or whether a later dispatch/write leaves the delivered event in the outbox. Exact-match deletion rules must not be weakened.
 - Added temporary env-gated diagnostics around both acknowledgement-time and after-dispatch compaction, and enabled them only in the group dungeon integration test. Diagnostic commits: `7f37aa99ce29fd4a21db955ebef5e125b5c92f2b` and `9ed7f18c0ea65ef82252930a4d556a475c5ebd80`.
 - New CI is running on the latest branch commit: Server checks `46454811779`, Quality Gate `46454811551`. Inspect the trace output first, identify the exact cause, then remove temporary diagnostics and add a focused permanent regression/fix. `main` remains unchanged; PR #62 remains isolated.
+
+
+## 2026-11-30 — PR #62 regression rerun and diagnostic cleanup
+
+- Both required workflows passed on diagnostic commit `f9b11b14c6e1409b24a826088492a1f0c9051d73`: Server checks `46454931347` and Misty Isles Quality Gate `46454931350`. Server checks passed all 560 tests, including the previously failing group dungeon persistence test; server build passed. Quality Gate passed client build, server build, data/docs audit, and all 3 Playwright smoke tests.
+- The previously failing group dungeon integration scenario passed on rerun without any change to the compaction algorithm. The temporary diagnostics wrote only to captured child stderr, and successful tests do not print that buffer, so the passing run does not identify the original transient failure's precise cause. Do not claim a root cause has been proven.
+- Removed the temporary env-gated diagnostics and their test-only environment flags in commits `10d4632f7ae34ae2a5b5e313f3572c3e50ed4b98` and `1aa788dbe3cccf5077f968cfc713a5a31a0cffd8`. The production compaction behavior is unchanged from the passing run.
+- Run CI again on the cleanup HEAD before considering PR #62 ready. Keep PR isolated; do not merge to `main` without a separate user request.
