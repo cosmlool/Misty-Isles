@@ -3959,3 +3959,14 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - No reproducible correctness defect remains in the diagnosed group acknowledgement/compaction path. No gameplay, combat, RNG, rewards, loot, balance, or client protocol changes.
 - PR #62 remains open and isolated; `main` was not changed or merged.
 - Next: continue auditing the crash boundary between durable delivery acknowledgement and the subsequent compaction transaction, including recovery/reconnect behavior. A crash in this gap may leave a delivered event retained; verify this is harmless and that it cannot be resent or acknowledged incorrectly. Add tests only for a concrete uncovered boundary or defect.
+
+
+## 2026-11-30 — PR #62 crash-window follow-up
+
+- Continued the requested audit of the boundary between the durable `delivered` acknowledgement and the subsequent outbox-compaction transaction.
+- Confirmed the acknowledgement and compaction are separate shared-WAL transactions. If the process stops after acknowledgement commits but before compaction commits, the event remains `delivered`. This is safe for delivery correctness because dispatch selects only `pending` events, so reconnect does not resend or acknowledge the event again. However, the delivered copy could remain indefinitely if no later event is acknowledged.
+- Closed the retention gap: `dispatchPendingDungeonResultEvents` now supports an `afterDispatch` callback that also runs when a reconnect has zero pending events. The production dispatcher uses it to retry compaction from freshly loaded outbox/run snapshots. Immediate compaction after each acknowledgement remains in place.
+- Added a regression proving reconnect does not resend or re-acknowledge a delivered event left by the crash window, and successfully removes it when its exact immutable terminal-run mirror exists. Removed the temporary diagnostic environment flag; retained useful captured server stderr for integration-test failures.
+- No gameplay, combat, RNG, rewards, loot, balance, or client protocol changes. No merge to `main`.
+- CI must pass on the latest PR #62 HEAD before this follow-up is considered complete.
+- Next: verify CI on the exact new HEAD; if green, continue the final outbox/recovery invariants audit and leave PR #62 isolated pending separate merge authorization.
