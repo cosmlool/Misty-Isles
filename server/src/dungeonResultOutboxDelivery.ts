@@ -42,6 +42,8 @@ export function dispatchPendingDungeonResultEvents(input: {
   outbox: DungeonResultDeliveryOutbox;
   send: (messageType: string, payload: Record<string, unknown>) => void;
   acknowledge: (eventId: string) => unknown;
+  /** Runs after pending delivery, including reconnects with no pending events. */
+  afterDispatch?: () => unknown;
 }): number {
   if (!input.playerId) throw new Error('Invalid dungeon result delivery request.');
   const outbox = validateDungeonResultDeliveryOutbox(input.outbox);
@@ -57,6 +59,7 @@ export function dispatchPendingDungeonResultEvents(input: {
     input.acknowledge(eventId);
     delivered += 1;
   }
+  input.afterDispatch?.();
   return delivered;
 }
 
