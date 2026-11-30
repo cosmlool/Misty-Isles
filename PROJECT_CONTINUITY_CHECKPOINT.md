@@ -3983,3 +3983,11 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - Known bounded client-side dedup tradeoff: `client/src/dungeonResultDedup.ts` retains the most recent 500 event IDs per player. If an event remains pending after a send/ack interruption and is replayed only after more than 500 newer result IDs have displaced it, the old result could be displayed again. This is a presentation-level duplicate only; rewards/player state are committed server-side and are not re-applied by the client. Do not remove the bound without choosing a durable retention/acknowledgement strategy.
 - PR #62 remains open and isolated; `main` remains unchanged.
 - Next: assess the bounded client dedup/replay horizon and inspect legacy request-ID replay/tombstone invariants. Make a runtime change only if a concrete correctness defect and safe bounded-storage strategy are established.
+
+
+## 2026-11-30 — PR #62 group-loss compaction regression trace
+
+- Misty Isles Quality Gate run `46450230605` failed in `group boss dungeon persists win rewards and loss costs for every participant`; 559/560 server tests passed, and the client build, data/docs audit, and Playwright smoke tests passed. The failing assertion found the loss-member event still present with status `delivered`, while the completed terminal run retained the expected immutable mirror. Server stderr was empty, so this is not an acknowledgement exception.
+- The failure occurs after the crash-window follow-up. The current trace does not yet prove whether the compaction planner declines an apparently matching mirror or whether a later dispatch/write leaves the delivered event in the outbox. Exact-match deletion rules must not be weakened.
+- Added temporary env-gated diagnostics around both acknowledgement-time and after-dispatch compaction, and enabled them only in the group dungeon integration test. Diagnostic commits: `7f37aa99ce29fd4a21db955ebef5e125b5c92f2b` and `9ed7f18c0ea65ef82252930a4d556a475c5ebd80`.
+- New CI is running on the latest branch commit: Server checks `46454811779`, Quality Gate `46454811551`. Inspect the trace output first, identify the exact cause, then remove temporary diagnostics and add a focused permanent regression/fix. `main` remains unchanged; PR #62 remains isolated.
