@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { dispatchPendingDungeonResultEvents, enqueueDungeonResultEvents } from '../src/dungeonResultOutboxDelivery.js';
+import { compactMirroredDeliveredDungeonResultEvents, dispatchPendingDungeonResultEvents, enqueueDungeonResultEvents } from '../src/dungeonResultOutboxDelivery.js';
 
 function event(eventId:string,playerId:string,status:'pending'|'delivered'='pending',createdAt=1){return {eventId,runId:'run_1',playerId,messageType:'combatResult',payload:{requestId:eventId,text:'done'},status,createdAt,...(status==='delivered'?{deliveredAt:createdAt+1}:{})};}
 
@@ -85,4 +85,29 @@ test('each reconnect receives only its own pending result and retains the other 
   assert.equal(outbox[p2.eventId].status,'delivered');
   assert.equal(dispatchPendingDungeonResultEvents({playerId:'p1',outbox,send:()=>assert.fail('p1 event already delivered'),acknowledge:()=>assert.fail('no pending p1 event')}),0);
   assert.equal(dispatchPendingDungeonResultEvents({playerId:'p2',outbox,send:()=>assert.fail('p2 event already delivered'),acknowledge:()=>assert.fail('no pending p2 event')}),0);
+});
+
+
+test('reconnect retries compaction of an acknowledged event left behind by a crash',()=>{
+  const delivered=event('dungeon:run_1:p1:combatResult','p1','delivered',10);
+  const runs={run_1:{status:'completed',preparedEncounter:{outboxEvents:[{
+    eventId:delivered.eventId,runId:delivered.runId,playerId:delivered.playerId,
+    messageType:delivered.messageType,payload:delivered.payload,
+  }]}}};
+  let outbox:any={[delivered.eventId]:delivered};
+  let removed:string[]=[];
+  const count=dispatchPendingDungeonResultEvents({
+    playerId:'p1',
+    outbox,
+    send:()=>assert.fail('an acknowledged event must not be resent on reconnect'),
+    acknowledge:()=>assert.fail('an acknowledged event must not be acknowledged twice'),
+    afterDispatch:()=>{
+      const result=compactMirroredDeliveredDungeonResultEvents({outbox,runs});
+      outbox=result.outbox;
+      removed=result.removedEventIds;
+    },
+  });
+  assert.equal(count,0);
+  assert.deepEqual(removed,[delivered.eventId]);
+  assert.deepEqual(outbox,{});
 });
