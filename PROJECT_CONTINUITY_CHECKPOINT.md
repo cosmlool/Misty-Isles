@@ -3949,3 +3949,13 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - CI on HEAD `86ac22476eb4f22862bb20084f6f51695764555f` still failed only in the group dungeon integration test. The diagnostic confirmed that the loss-member outbox event is marked delivered and that the terminal run retains a prepared mirror with the same event ID, run ID, player ID, message type, and displayed payload.
 - The assertion output alone does not establish whether the compaction planner rejected the mirror or whether a later dispatch/replay rewrote the event. Added narrowly gated server diagnostics (enabled only in this integration test) to record the exact event, terminal run, mirror, and planner removal result at each acknowledgement. No production behavior or compaction rule changed.
 - Next: use the new trace to isolate the failing condition or later rewrite, fix the root cause without weakening exact-match deletion, then rerun all required CI on the latest branch HEAD. Keep `main` unchanged.
+
+
+## 2026-11-30 — PR #62 delivered-outbox compaction CI passed
+
+- User confirmed CI passed; independently verified both required pull-request workflows on exact branch HEAD `0cc911fab38da62b66ca330fb3298e43b85414d2`: Server checks run `46324148867` and Misty Isles Quality Gate run `46324148884`. Both completed successfully. Server build and isolated player-save tests passed; client/server builds, transaction recovery, data/docs checks, and Playwright browser scenarios all passed.
+- The group dungeon integration regression now passes for both win and loss groups: each acknowledged participant result is absent from `dungeon_outbox.json`, while the exact immutable event remains in the terminal run's `preparedEncounter.outboxEvents`.
+- Reviewed the compaction implementation: it validates both stores, compares event ID via lookup plus run ID, player ID, message type, and stable full-payload equality, removes only `delivered` events mirrored by a non-active run, and writes only the outbox through shared WAL. Active-run, pending, unmatched, and payload-mismatched events remain. Terminal runs are retained as permanent request-ID idempotency records.
+- No reproducible correctness defect remains in the diagnosed group acknowledgement/compaction path. No gameplay, combat, RNG, rewards, loot, balance, or client protocol changes.
+- PR #62 remains open and isolated; `main` was not changed or merged.
+- Next: continue auditing the crash boundary between durable delivery acknowledgement and the subsequent compaction transaction, including recovery/reconnect behavior. A crash in this gap may leave a delivered event retained; verify this is harmless and that it cannot be resent or acknowledged incorrectly. Add tests only for a concrete uncovered boundary or defect.
