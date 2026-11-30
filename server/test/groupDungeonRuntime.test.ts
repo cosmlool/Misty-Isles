@@ -188,7 +188,7 @@ test('group boss dungeon persists win rewards and loss costs for every participa
     await stopServer(child!);
     child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
       cwd: serverDir,
-      env: { ...process.env, MISTY_DATA_DIR: dataDir, MISTY_PORT: String(port), MISTY_DUNGEON_PARITY_STRICT: '1', MISTY_DUNGEON_OUTBOX_DEBUG: '1' },
+      env: { ...process.env, MISTY_DATA_DIR: dataDir, MISTY_PORT: String(port), MISTY_DUNGEON_PARITY_STRICT: '1' },
       stdio: ['ignore', 'ignore', 'pipe'],
     });
     child.stderr?.on('data', chunk => { serverErrors += String(chunk); });
