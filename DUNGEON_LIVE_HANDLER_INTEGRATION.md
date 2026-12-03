@@ -246,3 +246,12 @@ When `commitPreparedDungeonRunLifecycle()` resumes an active run, the current pa
 - Both workflow run records report the exact same HEAD SHA above. Branch ref also resolves to that SHA. PR #62 remains open, not merged; `main` remains unchanged.
 - This confirms the delivered-outbox compaction code and its tests are green on the exact pre-documentation HEAD. The journal update itself creates a new commit and must receive its own CI verification before the next code stage.
 - Next technical stage remains the documented audit/integration of durable replay for old `requestId` values in the live dungeon handler. Re-read current checkpoint and relevant journals before implementation; do not recalculate combat, RNG, or rewards for a replay.
+
+
+## 2026-12-04 — durable replay of expired request history
+
+- Identified a live-handler gap: once a request ID aged out of the five-entry player-side history, its terminal durable run still prevented duplicate settlement, but the live handler did not return the saved result.
+- Wired `resolveDungeonRequestRecovery()` into `runExpeditionDungeon()` before legacy-history lookup and before any combat preparation. The durable run store is now authoritative for request-ID identity.
+- Terminal retries resend only the immutable `preparedEncounter.outboxEvents`, preserving original event IDs and payloads. Missing/incomplete immutable events or identity conflicts fail closed; no new combat is started. Requests without a durable run retain the legacy player-history fallback.
+- Added a group runtime regression that removes the request from both participants' player-side replay caches, restarts the server, and verifies replay from the terminal immutable run with unchanged event IDs and no duplicate gold/attempt charge.
+- No combat formulas, RNG, rewards, drops, balance, outbox compaction semantics, client dedup, or protocol changes. CI for this commit is required.

@@ -4012,3 +4012,13 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - PR #62 остаётся open и не объединён. `main` не менялся.
 - Проверка подтверждает зелёный CI для кода compaction на точном HEAD до этого документационного обновления. Новый commit журналов обязан пройти собственную проверку CI до следующего этапа.
 - Следующий технический этап: аудит и подключение durable replay старых `requestId` в live dungeon handler. Перед изменением перечитать актуальный checkpoint и профильные журналы. При replay нельзя повторно рассчитывать бой, RNG или награды.
+
+
+## 2026-12-04 — durable replay старого dungeon requestId
+
+- Подтверждён пробел live handler: после истечения короткой player-side истории (последние 5 запросов) terminal run сохранял immutable prepared encounter и result events, но повторный запрос не возвращал их клиенту. Защита от повторного списания/награды оставалась, однако старый запрос мог не получить сохранённый ответ.
+- Подключён `resolveDungeonRequestRecovery()` к live `runExpeditionDungeon()` до legacy-cache lookup и до любой подготовки боя. Durable run store теперь является авторитетным источником request-ID binding.
+- Для terminal run повторно отправляются только сохранённые `preparedEncounter.outboxEvents` с исходными event IDs и payloads. Если immutable events отсутствуют/неполны или binding конфликтует, запрос закрывается безопасным notice; новый бой не запускается.
+- Для requestId, отсутствующего в durable run store, сохранён прежний fallback на legacy player history. Active run не переводится в новый бой; используется существующий recovery flow.
+- Добавлен group runtime regression: после первого результата тест удаляет этот requestId из player-side `dungeonRequestHistory` и `dungeonLastRequest`, перезапускает сервер и проверяет replay из terminal immutable run, одинаковые event IDs и отсутствие повторной награды/списания.
+- Не менялись combat formulas, RNG, rewards, drops, balance, outbox compaction semantics, client dedup или protocol. CI для нового commit обязателен.

@@ -186,6 +186,17 @@ test('group boss dungeon persists win rewards and loss costs for every participa
     for (const room of rooms) await leaveRoomSafely(room);
     rooms.length = 0;
     await stopServer(child!);
+    // Remove the short-lived player-side replay cache to prove that the terminal
+    // immutable run snapshot alone can replay the original group result.
+    const playersWithoutReplayCache = readPlayers(join(dataDir, 'players.json'));
+    for (const id of ids.slice(0, 2)) {
+      const quests = JSON.parse(playersWithoutReplayCache[id].quests);
+      quests.dungeonRequestHistory = (Array.isArray(quests.dungeonRequestHistory) ? quests.dungeonRequestHistory : [])
+        .filter((entry: any) => entry?.id !== 'group_dungeon_win_001');
+      if (quests.dungeonLastRequest?.id === 'group_dungeon_win_001') delete quests.dungeonLastRequest;
+      playersWithoutReplayCache[id].quests = JSON.stringify(quests);
+    }
+    writeFileSync(join(dataDir, 'players.json'), JSON.stringify(playersWithoutReplayCache, null, 2));
     child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
       cwd: serverDir,
       env: { ...process.env, MISTY_DATA_DIR: dataDir, MISTY_PORT: String(port), MISTY_DUNGEON_PARITY_STRICT: '1' },
@@ -205,6 +216,8 @@ test('group boss dungeon persists win rewards and loss costs for every participa
     connected[ids[0]].send('dungeonRun', { id: 'fl_dungeon_03', requestId: 'group_dungeon_win_001' });
     await waitFor(() => results[ids[0]].length === 2, 'idempotent replay of the same group dungeon request');
     await waitFor(() => results[ids[1]].length === 2, 'replay of the saved group result to the second participant');
+    assert.equal(results[ids[0]][1].eventId, results[ids[0]][0].eventId, 'durable replay must reuse the immutable event ID');
+    assert.equal(results[ids[1]][1].eventId, results[ids[1]][0].eventId, 'each group member must receive their original immutable event ID');
     const replayConflictNotices: string[] = [];
     connected[ids[0]].onMessage('notice', payload => replayConflictNotices.push(String(payload?.text || '')));
     connected[ids[0]].send('dungeonRun', { id: 'fl_dungeon_06', requestId: 'group_dungeon_win_001' });
