@@ -3999,3 +3999,16 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - The previously failing group dungeon integration scenario passed on rerun without any change to the compaction algorithm. The temporary diagnostics wrote only to captured child stderr, and successful tests do not print that buffer, so the passing run does not identify the original transient failure's precise cause. Do not claim a root cause has been proven.
 - Removed the temporary env-gated diagnostics and their test-only environment flags in commits `10d4632f7ae34ae2a5b5e313f3572c3e50ed4b98` and `1aa788dbe3cccf5077f968cfc713a5a31a0cffd8`. The production compaction behavior is unchanged from the passing run.
 - Run CI again on the cleanup HEAD before considering PR #62 ready. Keep PR isolated; do not merge to `main` without a separate user request.
+
+
+## 2026-12-04 — правило CI и проверка PR #62
+
+- Пользователь изменил порядок работы: CI GitHub Actions проверяет ассистент самостоятельно. Не просить пользователя подтверждать, прошёл ли CI.
+- Для каждого значимого code/docs commit проверять CI именно на точном актуальном HEAD ветки; получать список всех требуемых workflow runs и проверять завершение и conclusion каждого job. При ошибках изучать логи, исправлять только установленную причину и повторять CI на новом точном HEAD.
+- Независимая проверка PR #62, ветка `feat/dungeon-delivered-outbox-compaction-2026-11-29`, точный HEAD `1c0a91b60457e83e10ff55519856d98a85322731`:
+  - Server checks run [46457303134](https://github.com/cosmlool/Misty-Isles/actions/runs/46457303134) — completed/success; job server: isolated player-save tests и server build прошли.
+  - Misty Isles Quality Gate run [46457303309](https://github.com/cosmlool/Misty-Isles/actions/runs/46457303309) — completed/success; все 4 jobs прошли: Playwright browser smoke tests, data/docs/project structure, client TypeScript/Vite build, server transaction recovery tests/build.
+  - Оба workflow подтверждают один и тот же HEAD SHA; branch ref также указывает на этот SHA.
+- PR #62 остаётся open и не объединён. `main` не менялся.
+- Проверка подтверждает зелёный CI для кода compaction на точном HEAD до этого документационного обновления. Новый commit журналов обязан пройти собственную проверку CI до следующего этапа.
+- Следующий технический этап: аудит и подключение durable replay старых `requestId` в live dungeon handler. Перед изменением перечитать актуальный checkpoint и профильные журналы. При replay нельзя повторно рассчитывать бой, RNG или награды.
