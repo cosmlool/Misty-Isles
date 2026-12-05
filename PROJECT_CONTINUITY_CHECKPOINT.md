@@ -3931,3 +3931,109 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - `preparedEncounter` retains frozen player snapshots, reports, rewards and exact participant outbox events; recovery/finalization relies on this immutable record. Do not delete/strip terminal run records under the current schema.
 - Delivered outbox events are mirrored in the terminal prepared encounter. Future safe pruning candidate: atomically remove only delivered entries whose event ID, player ID, message type and full payload exactly match the immutable event in a terminal run. Keep pending/unmatched events. Current code does not prune them.
 - No runtime/gameplay changes or data deletion. Next: implement/test verified delivered-outbox compaction under shared WAL; design permanent request-ID tombstones before any terminal-run compaction.
+
+
+## 2026-11-29 — PR #62 CI correction and delivery diagnosis in progress
+
+- User chose to pause merging into `main`; PR #62 remains isolated on `feat/dungeon-delivered-outbox-compaction-2026-11-29`. Do not merge while CI is red or pending.
+- Rechecked the failing Server CI on HEAD `6c1aa636e2451a4671fe56587084777410ca8cd1`: 557/559 tests passed. The delivered-outbox unit test failed because its `pending` fixture reused the delivered event's `eventId`; the object literal overwrote the delivered record before compaction was tested.
+- Corrected the fixture to use a distinct pending ID. Commit: `b584027442eafe90616f0eb9a2e75b7c55818092`.
+- The group dungeon integration test still exposed a real persisted `pending` result event for the loss-group member. The event was received by the client, but the test's child server used `stdio: 'ignore'`, hiding the server-side delivery/acknowledgement error logs.
+- Added test-only stderr capture so a repeated failure includes the hidden server error. Commit: `df691c764669e9c6342ae135663f56b5ac5a0c8d`.
+- CI for the diagnostic commit is running; logs were not yet available at checkpoint time. No production delivery behavior was changed by these two follow-up commits. No changes were made to gameplay, formulas, rewards, RNG, loot, balance, or client protocol.
+- Next: inspect the diagnostic CI result/logs, establish why the group member's acknowledgement remains pending, correct only the demonstrated cause, rerun CI on the exact latest PR HEAD, and keep `main` unchanged until separately authorized.
+
+
+## 2026-11-30 — PR #62 compaction diagnostic follow-up
+
+- CI on HEAD `86ac22476eb4f22862bb20084f6f51695764555f` still failed only in the group dungeon integration test. The diagnostic confirmed that the loss-member outbox event is marked delivered and that the terminal run retains a prepared mirror with the same event ID, run ID, player ID, message type, and displayed payload.
+- The assertion output alone does not establish whether the compaction planner rejected the mirror or whether a later dispatch/replay rewrote the event. Added narrowly gated server diagnostics (enabled only in this integration test) to record the exact event, terminal run, mirror, and planner removal result at each acknowledgement. No production behavior or compaction rule changed.
+- Next: use the new trace to isolate the failing condition or later rewrite, fix the root cause without weakening exact-match deletion, then rerun all required CI on the latest branch HEAD. Keep `main` unchanged.
+
+
+## 2026-11-30 — PR #62 delivered-outbox compaction CI passed
+
+- User confirmed CI passed; independently verified both required pull-request workflows on exact branch HEAD `0cc911fab38da62b66ca330fb3298e43b85414d2`: Server checks run `46324148867` and Misty Isles Quality Gate run `46324148884`. Both completed successfully. Server build and isolated player-save tests passed; client/server builds, transaction recovery, data/docs checks, and Playwright browser scenarios all passed.
+- The group dungeon integration regression now passes for both win and loss groups: each acknowledged participant result is absent from `dungeon_outbox.json`, while the exact immutable event remains in the terminal run's `preparedEncounter.outboxEvents`.
+- Reviewed the compaction implementation: it validates both stores, compares event ID via lookup plus run ID, player ID, message type, and stable full-payload equality, removes only `delivered` events mirrored by a non-active run, and writes only the outbox through shared WAL. Active-run, pending, unmatched, and payload-mismatched events remain. Terminal runs are retained as permanent request-ID idempotency records.
+- No reproducible correctness defect remains in the diagnosed group acknowledgement/compaction path. No gameplay, combat, RNG, rewards, loot, balance, or client protocol changes.
+- PR #62 remains open and isolated; `main` was not changed or merged.
+- Next: continue auditing the crash boundary between durable delivery acknowledgement and the subsequent compaction transaction, including recovery/reconnect behavior. A crash in this gap may leave a delivered event retained; verify this is harmless and that it cannot be resent or acknowledged incorrectly. Add tests only for a concrete uncovered boundary or defect.
+
+
+## 2026-11-30 — PR #62 crash-window follow-up
+
+- Continued the requested audit of the boundary between the durable `delivered` acknowledgement and the subsequent outbox-compaction transaction.
+- Confirmed the acknowledgement and compaction are separate shared-WAL transactions. If the process stops after acknowledgement commits but before compaction commits, the event remains `delivered`. This is safe for delivery correctness because dispatch selects only `pending` events, so reconnect does not resend or acknowledge the event again. However, the delivered copy could remain indefinitely if no later event is acknowledged.
+- Closed the retention gap: `dispatchPendingDungeonResultEvents` now supports an `afterDispatch` callback that also runs when a reconnect has zero pending events. The production dispatcher uses it to retry compaction from freshly loaded outbox/run snapshots. Immediate compaction after each acknowledgement remains in place.
+- Added a regression proving reconnect does not resend or re-acknowledge a delivered event left by the crash window, and successfully removes it when its exact immutable terminal-run mirror exists. Removed the temporary diagnostic environment flag; retained useful captured server stderr for integration-test failures.
+- No gameplay, combat, RNG, rewards, loot, balance, or client protocol changes. No merge to `main`.
+- CI must pass on the latest PR #62 HEAD before this follow-up is considered complete.
+- Next: verify CI on the exact new HEAD; if green, continue the final outbox/recovery invariants audit and leave PR #62 isolated pending separate merge authorization.
+
+
+
+## 2026-11-30 — PR #62 delivery/recovery invariant audit
+
+- Independently verified both required workflows on exact HEAD `063caa583c0c250967627f86cd4d1b87baf13607`: Server checks run `46446590714` and Misty Isles Quality Gate run `46446590719`; both completed successfully.
+- Rechecked the production dispatch path: it loads the durable outbox, filters only the reconnecting player's pending events, sorts deterministically, sends before acknowledging, and reloads the durable outbox before each acknowledgement/compaction transaction. Acknowledgement and compaction use the shared WAL; recovery detected before either mutation causes a retryable failure instead of overwriting recovered state with a stale snapshot.
+- Rechecked prepared-encounter validation: when result events are present, there must be exactly one per participant; event ID, run ID, player ID, message type, request ID, result text and report must match the immutable participant result. Terminal run validation revalidates the prepared encounter.
+- Rechecked failure boundaries: transport failure leaves the event pending; crash after send but before acknowledgement permits at-least-once replay; successful acknowledgement prevents server resend; a crash between acknowledgement and compaction is reclaimed on a later reconnect even when there are no pending events. The immutable terminal mirror and terminal run idempotency record remain retained.
+- No reproducible server-side loss, duplicate settlement, cross-player delivery, or stale-WAL overwrite defect found. No runtime/gameplay changes were made.
+- Known bounded client-side dedup tradeoff: `client/src/dungeonResultDedup.ts` retains the most recent 500 event IDs per player. If an event remains pending after a send/ack interruption and is replayed only after more than 500 newer result IDs have displaced it, the old result could be displayed again. This is a presentation-level duplicate only; rewards/player state are committed server-side and are not re-applied by the client. Do not remove the bound without choosing a durable retention/acknowledgement strategy.
+- PR #62 remains open and isolated; `main` remains unchanged.
+- Next: assess the bounded client dedup/replay horizon and inspect legacy request-ID replay/tombstone invariants. Make a runtime change only if a concrete correctness defect and safe bounded-storage strategy are established.
+
+
+## 2026-11-30 — PR #62 group-loss compaction regression trace
+
+- Misty Isles Quality Gate run `46450230605` failed in `group boss dungeon persists win rewards and loss costs for every participant`; 559/560 server tests passed, and the client build, data/docs audit, and Playwright smoke tests passed. The failing assertion found the loss-member event still present with status `delivered`, while the completed terminal run retained the expected immutable mirror. Server stderr was empty, so this is not an acknowledgement exception.
+- The failure occurs after the crash-window follow-up. The current trace does not yet prove whether the compaction planner declines an apparently matching mirror or whether a later dispatch/write leaves the delivered event in the outbox. Exact-match deletion rules must not be weakened.
+- Added temporary env-gated diagnostics around both acknowledgement-time and after-dispatch compaction, and enabled them only in the group dungeon integration test. Diagnostic commits: `7f37aa99ce29fd4a21db955ebef5e125b5c92f2b` and `9ed7f18c0ea65ef82252930a4d556a475c5ebd80`.
+- New CI is running on the latest branch commit: Server checks `46454811779`, Quality Gate `46454811551`. Inspect the trace output first, identify the exact cause, then remove temporary diagnostics and add a focused permanent regression/fix. `main` remains unchanged; PR #62 remains isolated.
+
+
+## 2026-11-30 — PR #62 regression rerun and diagnostic cleanup
+
+- Both required workflows passed on diagnostic commit `f9b11b14c6e1409b24a826088492a1f0c9051d73`: Server checks `46454931347` and Misty Isles Quality Gate `46454931350`. Server checks passed all 560 tests, including the previously failing group dungeon persistence test; server build passed. Quality Gate passed client build, server build, data/docs audit, and all 3 Playwright smoke tests.
+- The previously failing group dungeon integration scenario passed on rerun without any change to the compaction algorithm. The temporary diagnostics wrote only to captured child stderr, and successful tests do not print that buffer, so the passing run does not identify the original transient failure's precise cause. Do not claim a root cause has been proven.
+- Removed the temporary env-gated diagnostics and their test-only environment flags in commits `10d4632f7ae34ae2a5b5e313f3572c3e50ed4b98` and `1aa788dbe3cccf5077f968cfc713a5a31a0cffd8`. The production compaction behavior is unchanged from the passing run.
+- Run CI again on the cleanup HEAD before considering PR #62 ready. Keep PR isolated; do not merge to `main` without a separate user request.
+
+
+## 2026-12-04 — правило CI и проверка PR #62
+
+- Пользователь изменил порядок работы: CI GitHub Actions проверяет ассистент самостоятельно. Не просить пользователя подтверждать, прошёл ли CI.
+- Для каждого значимого code/docs commit проверять CI именно на точном актуальном HEAD ветки; получать список всех требуемых workflow runs и проверять завершение и conclusion каждого job. При ошибках изучать логи, исправлять только установленную причину и повторять CI на новом точном HEAD.
+- Независимая проверка PR #62, ветка `feat/dungeon-delivered-outbox-compaction-2026-11-29`, точный HEAD `1c0a91b60457e83e10ff55519856d98a85322731`:
+  - Server checks run [46457303134](https://github.com/cosmlool/Misty-Isles/actions/runs/46457303134) — completed/success; job server: isolated player-save tests и server build прошли.
+  - Misty Isles Quality Gate run [46457303309](https://github.com/cosmlool/Misty-Isles/actions/runs/46457303309) — completed/success; все 4 jobs прошли: Playwright browser smoke tests, data/docs/project structure, client TypeScript/Vite build, server transaction recovery tests/build.
+  - Оба workflow подтверждают один и тот же HEAD SHA; branch ref также указывает на этот SHA.
+- PR #62 остаётся open и не объединён. `main` не менялся.
+- Проверка подтверждает зелёный CI для кода compaction на точном HEAD до этого документационного обновления. Новый commit журналов обязан пройти собственную проверку CI до следующего этапа.
+- Следующий технический этап: аудит и подключение durable replay старых `requestId` в live dungeon handler. Перед изменением перечитать актуальный checkpoint и профильные журналы. При replay нельзя повторно рассчитывать бой, RNG или награды.
+
+
+## 2026-12-04 — durable replay старого dungeon requestId
+
+- Подтверждён пробел live handler: после истечения короткой player-side истории (последние 5 запросов) terminal run сохранял immutable prepared encounter и result events, но повторный запрос не возвращал их клиенту. Защита от повторного списания/награды оставалась, однако старый запрос мог не получить сохранённый ответ.
+- Подключён `resolveDungeonRequestRecovery()` к live `runExpeditionDungeon()` до legacy-cache lookup и до любой подготовки боя. Durable run store теперь является авторитетным источником request-ID binding.
+- Для terminal run повторно отправляются только сохранённые `preparedEncounter.outboxEvents` с исходными event IDs и payloads. Если immutable events отсутствуют/неполны или binding конфликтует, запрос закрывается безопасным notice; новый бой не запускается.
+- Для requestId, отсутствующего в durable run store, сохранён прежний fallback на legacy player history. Active run не переводится в новый бой; используется существующий recovery flow.
+- Добавлен group runtime regression: после первого результата тест удаляет этот requestId из player-side `dungeonRequestHistory` и `dungeonLastRequest`, перезапускает сервер и проверяет replay из terminal immutable run, одинаковые event IDs и отсутствие повторной награды/списания.
+- Не менялись combat formulas, RNG, rewards, drops, balance, outbox compaction semantics, client dedup или protocol. CI для нового commit обязателен.
+
+
+## 2026-12-05 — GitHub repository file access
+
+- For work on this project, the assistant can inspect and retrieve repository files directly through the connected GitHub integration. Do not ask the user to upload or paste files that are already present in the accessible `cosmlool/Misty-Isles` repository; locate and read them from GitHub. If a particular path or API resource is genuinely inaccessible, state the concrete access limitation rather than assuming the file is absent.
+
+
+## 2026-12-05 — исправление CI durable replay test
+
+- Самостоятельно проверены все workflow runs на exact HEAD `b5d0d351f86214b12de86433cadc44e3c1866e59`: оба PR workflow и push Quality Gate завершились failure.
+- Playwright browser smoke tests, Data/docs/project structure и Client TypeScript/Vite build прошли. Ошибка только в server runtime test `group boss dungeon persists win rewards and loss costs for every participant`, 559/560 tests passed.
+- Лог показал `Cannot read properties of undefined (reading 'eventId')` в replay assertions. Причина — тест использовал `waitFor(() => results.length === 2)`, но helper считает любое значение, отличное от `undefined`, завершением ожидания; `false` поэтому немедленно завершал ожидание до получения второго события.
+- Исправлено ожидание на получение самого элемента `results[playerId][1]`, что гарантирует наличие события перед сравнением immutable event IDs. Runtime replay implementation не менялась.
+- Зафиксировано правило работы с файлами: в рамках доступного репозитория ассистент самостоятельно читает файлы через GitHub integration; не просит пользователя загружать/вставлять уже доступные файлы. Если конкретный ресурс недоступен, сообщает точную причину.
+- Следующий шаг: CI повторно на новом exact HEAD; только после зелёных всех jobs продолжать следующую техническую задачу.

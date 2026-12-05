@@ -235,3 +235,32 @@ When `commitPreparedDungeonRunLifecycle()` resumes an active run, the current pa
 - GitHub comparison confirmed `main` was identical to merge commit `fb0df8c3e3ca24c36abf477415f6787e0af9dbba` (0 ahead / 0 behind) immediately after merge.
 - Integrated resumable live dungeon lifecycle and the CI correction for immutable encounter resume validation, plus all tests and journal updates from PR #41. No combat formulas, RNG order, loot, rewards, balance, or client protocol were intentionally changed.
 - Next: continue the dungeon durability audit from the documented checkpoint, especially crash/recovery regression coverage around entry and terminal boundaries, group disconnect/autosave, and the intermediate HP/lifesteal plan versus frozen terminal HP. Preserve existing formulas; change only when a reproducible defect is established.
+
+
+## 2026-12-04 — CI ownership and PR #62 verification
+
+- User explicitly changed the workflow: the assistant is responsible for independently checking GitHub Actions CI; do not ask the user to confirm CI status. This applies to every code/documentation commit that requires validation: check the exact current branch HEAD, inspect all required workflow runs and their jobs, diagnose failures, make a focused correction when warranted, and rerun checks on the new exact HEAD.
+- Independently checked PR #62 branch `feat/dungeon-delivered-outbox-compaction-2026-11-29` at exact HEAD `1c0a91b60457e83e10ff55519856d98a85322731`.
+- Server checks run [46457303134](https://github.com/cosmlool/Misty-Isles/actions/runs/46457303134): completed/success; the server job passed isolated player-save tests and server build.
+- Misty Isles Quality Gate run [46457303309](https://github.com/cosmlool/Misty-Isles/actions/runs/46457303309): completed/success; all four jobs passed — Playwright browser smoke tests, data/docs/project structure, client TypeScript/Vite build, and server transaction recovery tests/build.
+- Both workflow run records report the exact same HEAD SHA above. Branch ref also resolves to that SHA. PR #62 remains open, not merged; `main` remains unchanged.
+- This confirms the delivered-outbox compaction code and its tests are green on the exact pre-documentation HEAD. The journal update itself creates a new commit and must receive its own CI verification before the next code stage.
+- Next technical stage remains the documented audit/integration of durable replay for old `requestId` values in the live dungeon handler. Re-read current checkpoint and relevant journals before implementation; do not recalculate combat, RNG, or rewards for a replay.
+
+
+## 2026-12-04 — durable replay of expired request history
+
+- Identified a live-handler gap: once a request ID aged out of the five-entry player-side history, its terminal durable run still prevented duplicate settlement, but the live handler did not return the saved result.
+- Wired `resolveDungeonRequestRecovery()` into `runExpeditionDungeon()` before legacy-history lookup and before any combat preparation. The durable run store is now authoritative for request-ID identity.
+- Terminal retries resend only the immutable `preparedEncounter.outboxEvents`, preserving original event IDs and payloads. Missing/incomplete immutable events or identity conflicts fail closed; no new combat is started. Requests without a durable run retain the legacy player-history fallback.
+- Added a group runtime regression that removes the request from both participants' player-side replay caches, restarts the server, and verifies replay from the terminal immutable run with unchanged event IDs and no duplicate gold/attempt charge.
+- No combat formulas, RNG, rewards, drops, balance, outbox compaction semantics, client dedup, or protocol changes. CI for this commit is required.
+
+
+## 2026-12-05 — CI regression-test correction and repository access
+
+- The assistant can retrieve and inspect files directly from the connected `cosmlool/Misty-Isles` GitHub repository. Do not ask the user to upload/paste repository files already available there; report a concrete permission/API/path limitation only when one occurs.
+- CI for durable replay commit `b5d0d351f86214b12de86433cadc44e3c1866e59` failed in one server integration test; 559/560 server tests passed. Browser smoke, data/docs structure and client build passed.
+- Root cause was the test helper contract, not the replay implementation: `waitFor()` treats any non-`undefined` return as completion, while the test returned boolean `results.length === 2`; `false` therefore returned immediately and the subsequent event lookup raced.
+- Changed both replay waits to wait for the actual second event object (`results[playerId][1]`) before asserting stable event IDs. No runtime/gameplay code changed in this correction.
+- Re-run all required workflows on the exact new HEAD before proceeding.

@@ -87,6 +87,7 @@ test('group boss dungeon persists win rewards and loss costs for every participa
   const ids = ['runtime_dungeon_win_lead', 'runtime_dungeon_win_member', 'runtime_dungeon_loss_lead', 'runtime_dungeon_loss_member'];
   const port = await unusedPort();
   let child: ChildProcess | undefined;
+  let serverErrors = '';
   const rooms: Room[] = [];
   try {
     for (const file of staticDataFiles) copyFileSync(join(serverDir, 'data', file), join(dataDir, file));
@@ -114,8 +115,9 @@ test('group boss dungeon persists win rewards and loss costs for every participa
     child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
       cwd: serverDir,
       env: { ...process.env, MISTY_DATA_DIR: dataDir, MISTY_PORT: String(port) },
-      stdio: 'ignore',
+      stdio: ['ignore', 'ignore', 'pipe'],
     });
+    child.stderr?.on('data', chunk => { serverErrors += String(chunk); });
     await waitForServer(port, child);
     let client = new Client(`ws://127.0.0.1:${port}`);
     const connected: Record<string, Room> = {};
@@ -184,11 +186,23 @@ test('group boss dungeon persists win rewards and loss costs for every participa
     for (const room of rooms) await leaveRoomSafely(room);
     rooms.length = 0;
     await stopServer(child!);
+    // Remove the short-lived player-side replay cache to prove that the terminal
+    // immutable run snapshot alone can replay the original group result.
+    const playersWithoutReplayCache = readPlayers(join(dataDir, 'players.json'));
+    for (const id of ids.slice(0, 2)) {
+      const quests = JSON.parse(playersWithoutReplayCache[id].quests);
+      quests.dungeonRequestHistory = (Array.isArray(quests.dungeonRequestHistory) ? quests.dungeonRequestHistory : [])
+        .filter((entry: any) => entry?.id !== 'group_dungeon_win_001');
+      if (quests.dungeonLastRequest?.id === 'group_dungeon_win_001') delete quests.dungeonLastRequest;
+      playersWithoutReplayCache[id].quests = JSON.stringify(quests);
+    }
+    writeFileSync(join(dataDir, 'players.json'), JSON.stringify(playersWithoutReplayCache, null, 2));
     child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
       cwd: serverDir,
       env: { ...process.env, MISTY_DATA_DIR: dataDir, MISTY_PORT: String(port), MISTY_DUNGEON_PARITY_STRICT: '1' },
-      stdio: 'ignore',
+      stdio: ['ignore', 'ignore', 'pipe'],
     });
+    child.stderr?.on('data', chunk => { serverErrors += String(chunk); });
     await waitForServer(port, child);
     client = new Client(`ws://127.0.0.1:${port}`);
     for (const id of ids) {
@@ -200,8 +214,10 @@ test('group boss dungeon persists win rewards and loss costs for every participa
     }
 
     connected[ids[0]].send('dungeonRun', { id: 'fl_dungeon_03', requestId: 'group_dungeon_win_001' });
-    await waitFor(() => results[ids[0]].length === 2, 'idempotent replay of the same group dungeon request');
-    await waitFor(() => results[ids[1]].length === 2, 'replay of the saved group result to the second participant');
+    await waitFor(() => results[ids[0]][1], 'idempotent replay of the same group dungeon request');
+    await waitFor(() => results[ids[1]][1], 'replay of the saved group result to the second participant');
+    assert.equal(results[ids[0]][1].eventId, results[ids[0]][0].eventId, 'durable replay must reuse the immutable event ID');
+    assert.equal(results[ids[1]][1].eventId, results[ids[1]][0].eventId, 'each group member must receive their original immutable event ID');
     const replayConflictNotices: string[] = [];
     connected[ids[0]].onMessage('notice', payload => replayConflictNotices.push(String(payload?.text || '')));
     connected[ids[0]].send('dungeonRun', { id: 'fl_dungeon_06', requestId: 'group_dungeon_win_001' });
@@ -236,8 +252,11 @@ test('group boss dungeon persists win rewards and loss costs for every participa
     for (const run of [winRun, lossRun]) {
       for (const playerId of run.participantIds) {
         const eventId = `dungeon:${run.runId}:${playerId}:combatResult`;
-        assert.equal(durableOutbox[eventId].runId, run.runId);
-        assert.equal(durableOutbox[eventId].playerId, playerId);
+        assert.equal(durableOutbox[eventId], undefined, `acknowledged group result events must be compacted from the outbox. Run status: ${run.status}; prepared runId: ${run.preparedEncounter?.runId}; mirror: ${JSON.stringify(run.preparedEncounter?.outboxEvents?.find(event => event.eventId === eventId))}; Server stderr: ${serverErrors.slice(-4000)}`);
+        const mirroredEvent = run.preparedEncounter.outboxEvents?.find(event => event.eventId === eventId);
+        assert.ok(mirroredEvent, 'the terminal run must retain the immutable result event after outbox compaction');
+        assert.equal(mirroredEvent.runId, run.runId);
+        assert.equal(mirroredEvent.playerId, playerId);
       }
     }
     for (const [id, result] of [[ids[0], win], [ids[1], winMember], [ids[2], loss], [ids[3], lossMember]] as const) {
