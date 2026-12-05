@@ -406,3 +406,10 @@ The lifecycle resume regression exposed an invalid validation assumption: the cu
 - The live handler now checks the durable run store before falling back to the short player cache. Matching terminal requests resend the immutable event payloads with the original IDs; identity mismatch or missing immutable events fails closed and never recalculates combat or rewards.
 - Group runtime coverage removes the cached request from both player saves before restart and confirms that the saved terminal run alone can satisfy the retry without re-settlement.
 - This closes the user-visible replay gap while retaining the existing durable idempotency boundary. No gameplay or economic behavior changed. Await full CI on the exact new branch HEAD.
+
+
+## 2026-12-05 — CI finding for durable replay regression
+
+- CI at `b5d0d351f86214b12de86433cadc44e3c1866e59` failed only because the new group runtime test used boolean predicates with a helper that waits for non-`undefined` values. A boolean `false` is still non-`undefined`, so the test continued before the second result arrived and dereferenced an absent array element.
+- Corrected the test to wait for the actual second event object for each participant. This preserves the intended assertion: terminal durable replay sends the original immutable event IDs to both group members after player-side replay cache removal and process restart.
+- Runtime replay code was not changed in response to this test-only failure. Await full CI on the corrected exact HEAD.

@@ -4022,3 +4022,18 @@ PR #15 остаётся Draft/open и не объединён. Слияние б
 - Для requestId, отсутствующего в durable run store, сохранён прежний fallback на legacy player history. Active run не переводится в новый бой; используется существующий recovery flow.
 - Добавлен group runtime regression: после первого результата тест удаляет этот requestId из player-side `dungeonRequestHistory` и `dungeonLastRequest`, перезапускает сервер и проверяет replay из terminal immutable run, одинаковые event IDs и отсутствие повторной награды/списания.
 - Не менялись combat formulas, RNG, rewards, drops, balance, outbox compaction semantics, client dedup или protocol. CI для нового commit обязателен.
+
+
+## 2026-12-05 — GitHub repository file access
+
+- For work on this project, the assistant can inspect and retrieve repository files directly through the connected GitHub integration. Do not ask the user to upload or paste files that are already present in the accessible `cosmlool/Misty-Isles` repository; locate and read them from GitHub. If a particular path or API resource is genuinely inaccessible, state the concrete access limitation rather than assuming the file is absent.
+
+
+## 2026-12-05 — исправление CI durable replay test
+
+- Самостоятельно проверены все workflow runs на exact HEAD `b5d0d351f86214b12de86433cadc44e3c1866e59`: оба PR workflow и push Quality Gate завершились failure.
+- Playwright browser smoke tests, Data/docs/project structure и Client TypeScript/Vite build прошли. Ошибка только в server runtime test `group boss dungeon persists win rewards and loss costs for every participant`, 559/560 tests passed.
+- Лог показал `Cannot read properties of undefined (reading 'eventId')` в replay assertions. Причина — тест использовал `waitFor(() => results.length === 2)`, но helper считает любое значение, отличное от `undefined`, завершением ожидания; `false` поэтому немедленно завершал ожидание до получения второго события.
+- Исправлено ожидание на получение самого элемента `results[playerId][1]`, что гарантирует наличие события перед сравнением immutable event IDs. Runtime replay implementation не менялась.
+- Зафиксировано правило работы с файлами: в рамках доступного репозитория ассистент самостоятельно читает файлы через GitHub integration; не просит пользователя загружать/вставлять уже доступные файлы. Если конкретный ресурс недоступен, сообщает точную причину.
+- Следующий шаг: CI повторно на новом exact HEAD; только после зелёных всех jobs продолжать следующую техническую задачу.

@@ -214,8 +214,8 @@ test('group boss dungeon persists win rewards and loss costs for every participa
     }
 
     connected[ids[0]].send('dungeonRun', { id: 'fl_dungeon_03', requestId: 'group_dungeon_win_001' });
-    await waitFor(() => results[ids[0]].length === 2, 'idempotent replay of the same group dungeon request');
-    await waitFor(() => results[ids[1]].length === 2, 'replay of the saved group result to the second participant');
+    await waitFor(() => results[ids[0]][1], 'idempotent replay of the same group dungeon request');
+    await waitFor(() => results[ids[1]][1], 'replay of the saved group result to the second participant');
     assert.equal(results[ids[0]][1].eventId, results[ids[0]][0].eventId, 'durable replay must reuse the immutable event ID');
     assert.equal(results[ids[1]][1].eventId, results[ids[1]][0].eventId, 'each group member must receive their original immutable event ID');
     const replayConflictNotices: string[] = [];

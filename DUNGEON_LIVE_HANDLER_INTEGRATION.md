@@ -255,3 +255,12 @@ When `commitPreparedDungeonRunLifecycle()` resumes an active run, the current pa
 - Terminal retries resend only the immutable `preparedEncounter.outboxEvents`, preserving original event IDs and payloads. Missing/incomplete immutable events or identity conflicts fail closed; no new combat is started. Requests without a durable run retain the legacy player-history fallback.
 - Added a group runtime regression that removes the request from both participants' player-side replay caches, restarts the server, and verifies replay from the terminal immutable run with unchanged event IDs and no duplicate gold/attempt charge.
 - No combat formulas, RNG, rewards, drops, balance, outbox compaction semantics, client dedup, or protocol changes. CI for this commit is required.
+
+
+## 2026-12-05 — CI regression-test correction and repository access
+
+- The assistant can retrieve and inspect files directly from the connected `cosmlool/Misty-Isles` GitHub repository. Do not ask the user to upload/paste repository files already available there; report a concrete permission/API/path limitation only when one occurs.
+- CI for durable replay commit `b5d0d351f86214b12de86433cadc44e3c1866e59` failed in one server integration test; 559/560 server tests passed. Browser smoke, data/docs structure and client build passed.
+- Root cause was the test helper contract, not the replay implementation: `waitFor()` treats any non-`undefined` return as completion, while the test returned boolean `results.length === 2`; `false` therefore returned immediately and the subsequent event lookup raced.
+- Changed both replay waits to wait for the actual second event object (`results[playerId][1]`) before asserting stable event IDs. No runtime/gameplay code changed in this correction.
+- Re-run all required workflows on the exact new HEAD before proceeding.
